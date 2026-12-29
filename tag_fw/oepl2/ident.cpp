@@ -11,7 +11,7 @@ extern "C" {
 extern struct tagHardwareProfile tagProfile;
 
 #define PART 80
-static uint8_t mBlob[240];
+static uint8_t mBlob[255];  // what does not fit is left out: check the size in the log after adding something
 static uint8_t mLen;
 
 static void tlv(uint8_t type, uint8_t len, const void *v) {
@@ -43,6 +43,7 @@ static void build(void) {
     uint8_t transfer[5] = {12, 88, 60, 0, 64};  // max block shift, max part, burst, min gap, receive buffers
     tlv(0x07, 5, transfer);
     tlv(0x08, sizeof(ota) - 1, ota);
+    tlv(0x09, sizeof(OTA_URL) - 1, OTA_URL);
     wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0));  // temperature, battery voltage, REDRAW and MEASURE commands, NFC chip and content
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);

@@ -5,7 +5,10 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x010E   // OEPL2 firmware version
+#define FW_VERSION2 0x010F   // OEPL2 firmware version
+#endif
+#ifndef OTA_URL  // where the coordinator looks for updates (https). Your own build: point it to your own releases
+#define OTA_URL "https://github.com/OpenEPaperLink/Tag_FW_88MZ100"
 #endif
 #ifndef BUILD_NAME
 #define BUILD_NAME "M2_88MZ_75_BWR"
