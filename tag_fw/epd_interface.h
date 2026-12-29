@@ -21,6 +21,7 @@ class epdInterface {
     uint16_t XOffset = 0;
     uint16_t YOffset = 0;
     uint8_t bpp = 0;
+    uint8_t refreshedWith = 0;  // selectLUT() value the last refresh really used
     bool drawDirectionRight = false;
     bool epdMirrorV = false;
     bool epdMirrorH = false;
@@ -54,6 +55,27 @@ void epdWaitRdy();
 #define EPD_LUT_NO_REPEATS 1
 #define EPD_LUT_FAST_NO_REDS 2
 #define EPD_LUT_FAST 3
+
+// Refresh modes a display offers (OEPL2 identify TLV 0F). Mode 0 is always the panel's own full refresh.
+#define EPD_LUT_MODE 0x10  // selectLUT(EPD_LUT_MODE | mode)
+#define RM_CLEARS 0x0001      // removes ghosting
+#define RM_FLASHES 0x0002
+#define RM_DIFFERENTIAL 0x0004
+#define RM_WINDOW 0x0008
+#define RM_WEAK 0x0010        // colours weaker than with mode 0
+#define RM_KEEPS 0x0020       // inks it does not draw stay as they are
+#define RM_EXPERIMENTAL 0x0040
+#define RM_UNBALANCED 0x0080  // leaves a net charge on the pixels
+#define RM_SHADOWS 0x0100     // the picture before stays faintly visible
+struct refreshMode {
+    uint8_t id;
+    uint16_t caps;
+    uint8_t inks;      // bit 0 white, 1 black, 2 red
+    uint16_t time;     // 0.1 s, at room temperature
+    uint8_t maxRow;    // at most this many before one that clears
+    int8_t tMin, tMax;
+};
+const struct refreshMode *epdRefreshModes(uint8_t *count);
 
 void selectLUT(uint8_t lut);
 

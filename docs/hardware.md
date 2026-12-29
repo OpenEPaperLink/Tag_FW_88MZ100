@@ -14,11 +14,9 @@
 | GPIO14 / GPIO15 | SWD clock / data (not tried) |
 
 ## Display
-- A full refresh with the panel's own waveform takes 30 s; the driver's short black and white one 1.6 s.
+- A full refresh with the panel's own waveform takes 30 s. All about the waveform and the shorter modes: `refresh.md`.
 - Pixel values on the wire: 0 black, 3 white, 4 red.
-- The waveform has eight repeats of a phase that only a gray level uses. Cutting that to two saves 6.5 s (measured), but nobody has judged
-  the red yet.
-- Bad waveforms damage a panel. The OEPL2 firmware uses only the panel's own and the driver's short one.
+- Bad waveforms damage a panel. The OEPL2 firmware only uses phases of the panel's own.
 
 ## NFC chip
 NTAG I2C 1k (NXP) at I2C address 0x55. It works without supply; the tag only powers it to read or write.

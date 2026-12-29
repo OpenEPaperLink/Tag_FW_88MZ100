@@ -12,6 +12,7 @@ extern "C" {
 #include "mz100/gpio.h"
 #include "mz100/mz100_gpio.h"
 #include "mz100/mz100_pinmux.h"
+#include "mz100/mz100_wdt.h"
 #include "mz100/printf.h"
 #include "mz100/util.h"
 #include "mz100/timer.h"
@@ -172,6 +173,7 @@ void uc8159::epdSetup() {
 
     EPDtempBracket = this->getTempBracket();
     this->loadTempVCOMDC();
+    this->loadRedVoltages();  // (taken over at the power-on below)
     epdWrite(EPD_POWER_OFF, 0);
     busyWaitUntil(EPD_IS_NOT_BUSY, 200);
 
@@ -235,6 +237,19 @@ void uc8159::loadTempVCOMDC() {
     printf("EPD: loading vcomvalue value 0x%02X\n", vcomvalue);
 #endif
     epdWrite(EPD_VCOM_DC_SET, 1, vcomvalue);
+}
+
+// The voltages of levels 3 and 4, 3 V + 0.2 V x value. With the panel's own waveform the controller fetches them itself; with one from
+// the registers it uses these, and 4 V instead of 8 V makes red come out nearly black.
+void uc8159::loadRedVoltages() {
+    uint8_t v[20];
+    eepromReadBlock(0, 25011, v, 20);
+    uint8_t vshc = v[2 * EPDtempBracket], vslc = v[2 * EPDtempBracket + 1];
+#ifdef DEBUG_EPD
+    printf("EPD: red voltages 0x%02X 0x%02X\n", vshc, vslc);
+#endif
+    redOk = vshc >= 0x05 && vshc <= 0x32 && vslc <= 0x3C;  // 4 to 13 V, at most -15 V
+    if (redOk) epdWrite(EPD_POWER_SETTING, 4, 0x37, 0x00, vshc, vslc);
 }
 
 uint8_t *uc8159::loadLUT(uint8_t index) {
@@ -344,6 +359,88 @@ void uc8159::loadLUTSfromEEPROM(bool doRed) {
     epdBlockWrite(EPD_LUT_XON, (uint8_t *)xonlut, 200);
     if (xonlut) free(xonlut);
 }
+
+// ---- refresh modes -----------------------------------------------------------------------------------------------------------
+// Made from the panel's own waveform for the present temperature: some of its phases, fewer repeats, steps left out. Phases:
+// 0 the opposite of what follows, so that a pixel's net charge ends near zero; 1 fast and 2 slow shake; 3 black and white;
+// 4, 5, 6 red, with a little black and white in 4 and 5.
+const struct refreshMode *uc8159RefreshModes(uint8_t *count) {
+    static const struct refreshMode modes[] = {
+        {0, RM_CLEARS | RM_FLASHES, 7, 300, 0, 0, 50},
+        {1, RM_CLEARS | RM_FLASHES, 7, 235, 0, 0, 50},               // the same for black, white and red; without the gray part
+        {2, RM_CLEARS | RM_FLASHES, 3, 76, 0, 0, 50},                // black and white with all shakes
+        {3, RM_FLASHES, 3, 39, 20, 0, 50},                           // black and white, short: no shadows, even over red
+        {4, RM_FLASHES | RM_SHADOWS, 3, 23, 5, 0, 50},               // black and white, shortest that still balances
+    };
+    *count = sizeof(modes) / sizeof(modes[0]);
+    return modes;
+}
+
+struct lutStep {
+    uint8_t phase, repeat, skip;  // repeat 0: as the panel has it; skip: bit i = without step i
+};
+#define LUT_PHASES 20
+#define LUT_USED 7
+#define NET_MAX 60  // frames of drive a balanced mode may leave on a pixel; the panel's own waveform leaves up to 25
+
+// Net drive of a colour in frames, against the common electrode. Levels: 1 positive, 2 negative, for the pixel and the electrode
+static int lutNet(const uint8_t *c, const uint8_t *v) {
+    static const int8_t sign[16] = {0, 1, -1};
+    int net = 0;
+    for (int p = 0; p < LUT_USED; p++, c += 13, v += 11) {
+        int sum = 0;
+        for (int i = 0; i < 8; i++) {
+            uint8_t cl = c[1 + i / 2] >> (i & 1 ? 0 : 4) & 15, vl = v[1 + i / 4] >> (6 - 2 * (i & 3)) & 3;
+            if (c[5 + i] != v[3 + i]) return 9999;  // not the layout this code knows
+            sum += (sign[cl] - sign[vl]) * c[5 + i];
+        }
+        net += sum * c[0];
+    }
+    return net;
+}
+
+// Loads a mode's waveform into the controller. False, and nothing usable loaded: use the panel's own
+bool uc8159::loadMode(uint8_t mode) {
+    static const struct lutStep full[] = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 0}, {5, 0, 0}, {6, 0, 0}},
+                                bwClean[] = {{0, 0, 1}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 8}, {5, 0, 8}},
+                                bwQuick[] = {{0, 1, 1}, {1, 20, 0}, {2, 1, 0}, {3, 3, 0}},
+                                bwFast[] = {{0, 1, 1}, {2, 1, 0}, {3, 3, 0}};
+    static const struct {
+        const struct lutStep *steps;
+        uint8_t n;
+    } recipes[] = {{full, 7}, {full, 7}, {bwClean, 6}, {bwQuick, 4}, {bwFast, 3}};
+    if (!mode || mode >= sizeof(recipes) / sizeof(recipes[0]) || !redOk) return false;
+    uint8_t rows[LUT_USED], common[LUT_USED * 11], out[260];
+    bool ok = true;
+    for (int t = -1; t < 9 && ok; t++) {  // the common electrode first, then the colours, then XON
+        uint8_t reg = t < 0 ? EPD_LUT_VCOM : EPD_LUT_B + t, size = t < 0 ? 11 : t < 8 ? 13 : 10;
+        uint8_t *lut = loadLUT(reg);
+        if (!lut) return false;
+        WDT_RestartCounter();
+        memset(out, 0, sizeof(out));
+        for (int i = 0; i < recipes[mode].n; i++) {
+            const struct lutStep *st = &recipes[mode].steps[i];
+            uint8_t *d = out + i * size;
+            memcpy(d, lut + st->phase * size, size);
+            if (t < 0) rows[i] = d[0];
+            if (d[0] > rows[i]) d[0] = rows[i];  // gray repeats phase 5 more often than anything else, and everything waits for it
+            if (st->repeat && d[0] > st->repeat) d[0] = st->repeat;
+            for (int k = 0; k < 8; k++)
+                if (st->skip >> k & 1) d[size - 8 + k] = 0;
+        }
+        free(lut);
+        if (t < 0) memcpy(common, out, sizeof(common));
+        if (t == 0 || t == 1) {
+            int net = lutNet(out, common);
+            uint8_t n;
+            printf("EPD: mode %d leaves %d on %s\n", mode, net, t ? "white" : "black");
+            if (net == 9999 || (!(uc8159RefreshModes(&n)[mode].caps & RM_UNBALANCED) && (net > NET_MAX || net < -NET_MAX))) ok = false;
+        }
+        if (ok) epdBlockWrite(reg, out, size * LUT_PHASES);
+    }
+    return ok;
+}
+
 void uc8159::epdReset() {
 #ifdef DEBUG_EPD
     printf("EPD: Reset\n");
@@ -518,12 +615,19 @@ void uc8159::drawNoWait() {
 #endif
     epdWriteDisplayData();
     if (this->bpp == 1) drawLut = 0;
+    if (drawLut & EPD_LUT_MODE) {
+        epdWrite(EPD_PANEL_SETTING, 2, 0xC3, 0x88);  // lut from register
+        if (!loadMode(drawLut & 0x0F)) drawLut = 0;
+    }
+    refreshedWith = drawLut;
 
 #ifdef DEBUG_EPD
     printf("EPD: Rendering took %lu ms\n", timerMs());
 #endif
 
-    if (drawLut) {
+    if (drawLut & EPD_LUT_MODE) {
+        if ((drawLut & 0x0F) > 1) epdWrite(EPD_PLL_CONTROL, 1, 0x3A);  // black and white at 100 Hz; red needs the panel's own rate
+    } else if (drawLut) {
         epdWrite(EPD_PANEL_SETTING, 2, 0xC3, 0x88);  // 0xC3-0x88 // lut from register
         bool doReds = true;
         if (drawLut == 2) doReds = false;

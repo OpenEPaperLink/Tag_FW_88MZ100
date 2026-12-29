@@ -24,6 +24,8 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
 - **Updates over the air:** received into a staging area, checked for size, start address and panel type, then copied over the old firmware.
   A power cut during that last copy (2 s, the screen says "Updating...") leaves no valid firmware: flash it again over the serial port. The
   settings and the pairing survive that. A forced update also installs another build with the same version number.
+- **Refresh modes:** five, chosen by the coordinator per image; the tag forces a full refresh once every so many. See `refresh.md`.
+- **After an update** the new firmware draws the image again over "Updating...".
 - **No access point:** icon after 30 minutes. After a week (unpaired: a day) the tag stops searching and shows "Sleeping", refreshed every week
   in one of eight places. A reset ends it, and so should a phone.
 - **NFC:** writes content from the web page. A phone should wake the tag for a check-in at once; a second tap within a minute shows

@@ -168,7 +168,7 @@ void wait_busy_sleep(int a1) {
         if (Ext_Pin27_triggered == 1)
             break;
         v1++;
-        if (v1 >= 0x5A) {
+        if (v1 >= 150) {  // 75 s: below 4 C a full refresh takes about 50 s
             printf("DRF BUSY CHECK FAIL\r\n");
             break;
         }

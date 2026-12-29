@@ -44,6 +44,10 @@ struct State {
     bool lowBatt, noSignal;    // icons on the screen
     uint8_t epdFault, epdFails;
     bool epdOff;
+    uint8_t sinceClear;        // refreshes since the last one that removes ghosting
+    bool clearKnown;           // false after power-on: the count is lost
+    uint8_t refMode;           // the last refresh, for the check-in
+    uint16_t refTime;          // 0.1 s
     uint8_t week;              // power-save refresh count: moves text and icons
     uint8_t nfcAddr;
     uint8_t nfcStatus;         // of the last write, 0xFF: nothing to report
@@ -61,7 +65,8 @@ extern struct SetRec setRec;
 struct ImageRec {              // the image on the screen (KV_IMAGE)
     uint32_t id, size;
     uint8_t type, slot;
-    uint16_t rsv;
+    uint8_t covered;           // 1: something else is on the screen (an update), draw it again after the start
+    uint8_t rsv;
 };
 extern struct ImageRec imageRec;
 
@@ -80,6 +85,9 @@ struct XferStats {
 extern struct XferStats xfer;
 extern uint8_t xferShift, xferGapQ, xferBurst, xferPart, xferAck;  // transfer settings (0: the default)
 
+struct RefreshReq {            // how to draw an image: options of the IMAGE and REDRAW commands
+    uint8_t n, mode[4], limit;
+};
 void imageInit(void);
 bool imageFetch(const struct ImageReq *r);  // radio on; into the free slot (images) or the staging area (firmware)
 uint32_t imageAddr(void);
@@ -99,11 +107,13 @@ bool uiShowDiag(void);
 #ifdef VOLT_TEST
 bool uiShowVolt(const char *s, uint8_t lut);
 #endif
-bool uiDrawImage(void);
+bool uiDrawImage(uint8_t mode);
+bool uiMayRefresh(uint8_t mode, uint8_t limit);  // false: the full refresh has to take its place
 
 void macText(char *out, const uint8_t *mac, bool colons);
 uint16_t readBattery(void);
 int8_t readTemp(void);
+enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_REFRESH = 16 };  // S.pend
 enum { SUPPLY_OK, SUPPLY_NO_UPDATES, SUPPLY_EMPTY };
 enum { NFC_OK, NFC_NO_CHIP, NFC_IO, NFC_VERIFY, NFC_TOO_BIG, NFC_XFER };
 void nfcDetect(void);

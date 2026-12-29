@@ -80,7 +80,6 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define TIME_DIV 1
 #endif
 
-enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15 };
 enum { CI_BOOT = 1, CI_PAIRED = 2, CI_XFER_FAIL = 4, CI_LOW_BATT = 8, CI_OTA_APPLY = 16, CI_OTA_REJECT = 32, CI_EPD_FAULT = 64, CI_EPD_OFF = 128 };
 enum { WAKE_TIMER = 0, WAKE_RF = 1, WAKE_GPIO = 2, WAKE_NFC = 3, WAKE_BOOT = 0xFF };
 
@@ -322,10 +321,38 @@ static bool scan(void) {
 }
 
 // ---- check-in ---------------------------------------------------------------------------------------------------
-static void redraw(void) {
+// Which modes, from the options behind a command's own arguments. One that cannot run: a single full refresh instead of them all
+static struct RefreshReq refreshReq(const uint8_t *p, int len) {
+    struct RefreshReq q = {0};
+    while (len >= 2 && p[1] + 2 <= len) {
+        if (p[0] == 1 && p[1] >= 1 && p[1] <= sizeof(q.mode)) memcpy(q.mode, p + 2, q.n = p[1]);
+        if (p[0] == 3 && p[1] >= 1) q.limit = p[2];
+        len -= p[1] + 2;
+        p += p[1] + 2;
+    }
+    if (!q.n) q.n = 1;  // mode 0
+    for (int i = 0; i < q.n; i++)
+        if (!uiMayRefresh(q.mode[i], q.limit)) {
+            printf("refresh: mode %d is not possible now, using the full one\n", q.mode[i]);
+            q.n = 1;
+            q.mode[0] = 0;
+        }
+    return q;
+}
+
+static void redraw(const struct RefreshReq *q = 0) {
+    uint16_t time = 0;
     if (!imageRec.id) return;
-    uiInit();
-    uiDrawImage();
+    for (int i = 0; i < (q ? q->n : 1); i++) {
+        uiInit();
+        if (!uiDrawImage(q ? q->mode[i] : 0)) break;
+        time += S.refTime;
+    }
+    S.refTime = time;
+    if (imageRec.covered) {
+        imageRec.covered = 0;
+        kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+    }
 }
 
 static void lostAp(void) {
@@ -382,7 +409,10 @@ static void doImage(const struct Frame *f) {
     }
     S.epdOff = false;  // a new image is a new chance for a display that failed
     S.epdFails = 0;
-    if (!(r.flags & IMG_NO_DRAW)) redraw();
+    if (!(r.flags & IMG_NO_DRAW)) {
+        struct RefreshReq q = refreshReq(f->body + 21, f->len - 21);
+        redraw(&q);
+    }
     S.renderDone = r.id;
 }
 
@@ -421,6 +451,12 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         wr16(t, S.loaded);
         t[2] = S.supply;
         p = tlv(p, 0x08, 3, t);
+    }
+    if (S.pend & P_REFRESH) {
+        t[0] = S.refMode;
+        wr16(t + 1, S.refTime);
+        t[3] = S.sinceClear;
+        p = tlv(p, 0x09, 4, t);
     }
     int d = S.rssi - S.rssiSent;
     *withRssi = !S.sentValid || d >= 3 || d <= -3;
@@ -493,7 +529,8 @@ static void command(const struct Frame *f) {
                 bool ns = S.noSignal, lb = S.lowBatt;
                 S.noSignal |= a[0] & 1;
                 S.lowBatt |= (a[0] & 2) != 0;
-                redraw();
+                struct RefreshReq q = refreshReq(a + 1, n - 12);
+                redraw(&q);
                 S.noSignal = ns;
                 S.lowBatt = lb;
             }
@@ -719,6 +756,7 @@ static void coldStart(void) {
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
         printf("paired, channel %d\n", S.channel);
+        if (imageRec.covered) redraw();
         return;
     }
     if (imageRec.id) {  // from before it was unpaired: the pairing code takes its place on the screen

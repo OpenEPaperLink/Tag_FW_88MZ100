@@ -60,6 +60,8 @@ void otaApply(uint32_t size) {
         S.otaPending = 0;
         return;
     }
+    imageRec.covered = 1;  // "Updating..." stays on the screen until the new firmware draws the image again
+    kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
     uiInit();
     uiShowUpdating();
     printf("ota: writing %lu bytes, code %lu\n", size, mCodeLen);

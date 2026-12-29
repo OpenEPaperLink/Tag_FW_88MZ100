@@ -126,14 +126,38 @@ void addOverlay() {
 uint32_t voltWaitEpd(void);
 #endif
 // Refresh with everything on the draw list. A display that keeps failing is left alone until a new image arrives.
-static bool show(uint8_t lut) {
+enum { FULL = 0, BW_QUICK = 3 };  // refresh modes; a display that does not have one uses FULL
+
+static const struct refreshMode *findMode(uint8_t id) {
+    uint8_t n;
+    const struct refreshMode *m = epdRefreshModes(&n);
+    for (uint8_t i = 0; i < n; i++)
+        if (m[i].id == id) return m + i;
+    return 0;
+}
+
+// A mode that does not remove ghosting only runs so many times in a row, and not at a temperature it is not made for.
+// Right after power-on the count is unknown: then the first refresh is a full one
+bool uiMayRefresh(uint8_t mode, uint8_t limit) {
+    const struct refreshMode *m = findMode(mode);
+    if (!m || S.temp < m->tMin || S.temp > m->tMax) return mode == FULL;
+    if (m->caps & RM_CLEARS) return true;
+    if (!limit || (m->maxRow && limit > m->maxRow)) limit = m->maxRow;
+    return S.clearKnown && (!limit || S.sinceClear < limit);
+}
+
+static bool show(uint8_t mode) {
     uint64_t t = timerGet();
     bool ok;
-#ifdef FAST_DRAW  // tests: every refresh with the 1.6 s black and white waveform
-    lut = 2;
+#ifdef FAST_DRAW  // tests: every refresh with the quick black and white waveform
+    mode = BW_QUICK;
+    S.clearKnown = true, S.sinceClear = 0;
 #endif
+    if (!uiMayRefresh(mode, 0)) mode = FULL;
+    uint8_t lut = mode ? EPD_LUT_MODE | mode : EPD_LUT_DEFAULT;
     selectLUT(lut);
     drawNoWait();
+    mode = epd->refreshedWith & 0x0F;  // the driver may have had to use the full one
     uint32_t render = (timerGet() - t) / TIMER_TICKS_PER_MSEC;
 #ifdef VOLT_TEST
     uint32_t busy = voltWaitEpd();
@@ -142,8 +166,16 @@ static bool show(uint8_t lut) {
     uint32_t busy = gSleepRtcCounter;
 #endif
     epdEnterSleep();
-    ok = busy > 700 && busy < 44000;  // a refresh takes 1.6 to 31 s; 45 s is the driver's limit
-    printf("ui: data %lu ms, refresh %lu ms%s\n", render, busy, ok ? "" : " FAILED");
+    ok = busy > 700 && busy < 74000;  // a refresh takes 1.6 to 31 s, and 53 s in the cold; 75 s is the driver's limit
+    printf("ui: data %lu ms, refresh mode %d, %lu ms%s\n", render, mode, busy, ok ? "" : " FAILED");
+    S.refMode = mode;
+    S.refTime = busy / 100;
+    S.pend |= P_REFRESH;
+    const struct refreshMode *m = findMode(mode);
+    if (m && m->caps & RM_CLEARS) {
+        if (ok) S.sinceClear = 0, S.clearKnown = true;
+    } else if (S.sinceClear < 255)
+        S.sinceClear++;
     S.epdFault = ok ? 0 : busy <= 700 ? 0x01 : 0x02;
     S.epdFails = ok ? 0 : S.epdFails + 1;
     if (S.epdFails >= 3) S.epdOff = true;
@@ -247,7 +279,7 @@ bool uiShowUpdating(void) {
         fr.epdPrintf(20, 75, 0, rotation::ROTATE_0, "This shouldn't take too long!");
         addCompressedFSImage((640 - 551) / 2, 384 - 198, rotation::ROTATE_0, (char *)"jet.bin.z");
     }
-    return show(2);  // black and white only: 1.6 s
+    return show(BW_QUICK);
 }
 
 // Long-term sleep: white, with the text and the icons at another place every week, so nothing burns in
@@ -288,7 +320,7 @@ bool uiShowVolt(const char *s, uint8_t lut) {  // black and red areas, to judge 
         free(box);
     }
     footer();
-    return show(lut);
+    return show(lut ? 4 : FULL);
 }
 #endif
 
@@ -317,7 +349,7 @@ bool uiShowDiag(void) {
     put(10, y + 5 * d, 0, W - 20, f, t);
     footer();
     addOverlay();
-    return show(2);
+    return show(BW_QUICK);
 }
 
 static bool addZlibImage(uint32_t addr) {
@@ -343,7 +375,7 @@ static bool addZlibImage(uint32_t addr) {
     return true;
 }
 
-bool uiDrawImage(void) {
+bool uiDrawImage(uint8_t mode) {
     uint32_t at = imageAddr();
     if (!imageRec.id || !begin()) return false;
     loadIcons();
@@ -357,5 +389,5 @@ bool uiDrawImage(void) {
     } else
         drawAddImage(at);
     addOverlay();
-    return show(0);
+    return show(mode);
 }

@@ -4,6 +4,7 @@ extern "C" {
 #include "../mz100/printf.h"
 #include "net.h"
 }
+#include "../epd_interface.h"
 #include "../tagprofile_struct.h"
 #include "app.h"
 
@@ -47,6 +48,23 @@ static void build(void) {
     tlv(0x0B, sizeof(name) - 1, name);
     wr32(b, 0x80000);
     tlv(0x0C, 4, b);
+    uint8_t n, modes[2 + 9 * 8];
+    const struct refreshMode *m = epdRefreshModes(&n);
+    if (n > 1) {
+        modes[0] = 3;  // REDRAW takes options too; several modes in one go
+        modes[1] = 9;
+        for (int i = 0; i < n && i < 8; i++, m++) {
+            uint8_t *e = modes + 2 + 9 * i;
+            e[0] = m->id;
+            wr16(e + 1, m->caps);
+            e[3] = m->inks;
+            wr16(e + 4, m->time);
+            e[6] = m->maxRow;
+            e[7] = m->tMin;
+            e[8] = m->tMax;
+        }
+        tlv(0x0F, 2 + 9 * n, modes);
+    }
     if (S.nfcAddr) {
         b[0] = S.nfcAddr;
         b[1] = 2;  // bit-banged

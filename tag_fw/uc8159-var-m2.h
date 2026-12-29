@@ -6,6 +6,8 @@
 
 #include "epd_interface.h"
 
+const struct refreshMode *uc8159RefreshModes(uint8_t *count);
+
 class uc8159 : public epdInterface {
    public:
     ~uc8159();
@@ -27,11 +29,12 @@ class uc8159 : public epdInterface {
     void eepromSleep();
     void epdReset();
     void loadLUTSfromEEPROM(bool doRed);
+    bool loadMode(uint8_t mode);
     uint8_t *loadLUT(uint8_t index);
     void loadTempVCOMDC();
+    void loadRedVoltages();
     void loadFrameRatePLL();
     uint8_t getTempBracket();
     uint8_t EPDtempBracket = 0;
-    uint8_t vshc;
-    uint8_t vslc;
+    bool redOk = false;
 };
