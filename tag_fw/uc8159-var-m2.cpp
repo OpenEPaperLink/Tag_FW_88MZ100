@@ -441,40 +441,34 @@ void uc8159::interleaveColorToBuffer(uint8_t *dst, uint8_t b, uint8_t r) {
 }
 
 void uc8159::epdWriteDisplayData() {
-    uint8_t blocksize = 64;  // how many rows of pixels will be rendered in one go. Increasing this will increase rendering speed for compressed BWR images, but will use more RAM
     uint16_t byteWidth = this->effectiveXRes / 8;
-    uint8_t screenrow_bw[byteWidth * blocksize];
-    uint8_t screenrow_r[byteWidth * blocksize];
+    uint8_t screenrow_bw[byteWidth];
+    uint8_t screenrow_r[byteWidth];
     uint8_t screenrowInterleaved[byteWidth * 4];
     epdWrite(EPD_START_DATA, 0);
     enableHardSPI(true);
     GPIO_WritePinOutput(EPD_CS, GPIO_IO_LOW);
-    for (uint16_t curY = 0; curY < this->effectiveYRes; curY += blocksize) {  //
-        wdt10s();
-        memset(screenrow_bw, 0, byteWidth * blocksize);
-        memset(screenrow_r, 0, byteWidth * blocksize);
-
-        for (uint8_t bcount = 0; bcount < blocksize; bcount++) {
-            drawItem::renderDrawLine(screenrow_bw + (byteWidth * bcount), curY + bcount, 0);
-        }
-        for (uint8_t bcount = 0; bcount < blocksize; bcount++) {
-            drawItem::renderDrawLine(screenrow_r + (byteWidth * bcount), curY + bcount, 1);
-        }
+    // All colors of a row are rendered together: a compressed image has one decompression stream per bitplane, and going
+    // back to an earlier row restarts the stream from the beginning.
+    for (uint16_t curY = 0; curY < this->effectiveYRes; curY++) {
+        if (!(curY % 64)) wdt10s();
+        memset(screenrow_bw, 0, byteWidth);
+        memset(screenrow_r, 0, byteWidth);
+        drawItem::renderDrawLine(screenrow_bw, curY, 0);
+        drawItem::renderDrawLine(screenrow_r, curY, 1);
+        // both color bits set: the third color on BWRY tags, red on these BWR panels
+        drawItem::renderDrawLine(screenrow_r, curY, 2);
 
         // the BW tags need to map Red onto the black buffer
         if (this->bpp == 1) {
-            for (uint16_t i = 0; i < (byteWidth * blocksize); i++) {
-                screenrow_bw[i] |= screenrow_r[i];
-            }
-            memset(screenrow_r, 0, byteWidth * blocksize);
+            for (uint16_t i = 0; i < byteWidth; i++) screenrow_bw[i] |= screenrow_r[i];
+            memset(screenrow_r, 0, byteWidth);
         }
 
-        for (uint8_t bcount = 0; bcount < blocksize; bcount++) {
-            for (uint16_t curX = 0; curX < (byteWidth); curX++) {
-                interleaveColorToBuffer(screenrowInterleaved + (curX * 4), screenrow_bw[curX + (byteWidth * bcount)], screenrow_r[curX + (byteWidth * bcount)]);
-            }
-            epdBlockWrite(screenrowInterleaved, byteWidth * 4);
+        for (uint16_t curX = 0; curX < byteWidth; curX++) {
+            interleaveColorToBuffer(screenrowInterleaved + (curX * 4), screenrow_bw[curX], screenrow_r[curX]);
         }
+        epdBlockWrite(screenrowInterleaved, byteWidth * 4);
     }
     GPIO_WritePinOutput(EPD_CS, GPIO_IO_HIGH);
     enableHardSPI(false);

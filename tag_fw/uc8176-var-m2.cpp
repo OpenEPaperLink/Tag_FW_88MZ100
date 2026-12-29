@@ -149,6 +149,7 @@ void uc8176::epdWriteDisplayData() {
     for (uint16_t curY = 0; curY < this->effectiveYRes; curY += 1) {  //
         memset(screenrow, 0, byteWidth);
         drawItem::renderDrawLine(screenrow, curY, 1);
+        drawItem::renderDrawLine(screenrow, curY, 2);  // both color bits set: red as well on BWR
         epdBlockWrite(screenrow, byteWidth);
     }
     GPIO_WritePinOutput(EPD_CS, GPIO_IO_HIGH);
