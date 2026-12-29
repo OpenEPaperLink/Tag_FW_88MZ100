@@ -25,7 +25,7 @@ struct Frame {
 
 extern uint8_t mSelfMac[8];     // air order (least significant byte first), 4-byte aligned
 extern uint32_t netCtr;         // next message counter
-extern uint32_t netRxCount, netRxDropped, netRxBad;
+extern uint32_t netRxCount, netRxDropped, netRxBad, netRxFcs;
 
 void netRadioOn(uint8_t channel);
 void netRadioOff(void);

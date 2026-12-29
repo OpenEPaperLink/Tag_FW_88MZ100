@@ -87,6 +87,7 @@ static void request(struct Xfer *x) {
     wr32(b + 15, x->want >> 32);
     x->waitMs = 0;
     xfer.requests++;
+    WDT_RestartCounter();
     netSeal(MSG_BLOCK_REQ, S.ap, S.ka, KEYID_TAG, b, sizeof(b), 0);
     netSendSealed();
 }
@@ -141,6 +142,7 @@ static void collect(struct Xfer *x) {
         } else if (x->waitMs && waits < 8) {
             last = timerGet();  // the AP is fetching the block
             win = x->waitMs;
+            WDT_RestartCounter();
             x->waitMs = 0;
             waits++;
             xfer.waits++;
@@ -171,6 +173,13 @@ bool imageFetch(const struct ImageReq *r) {
     if (!r->size || r->size > max) return false;
     if (fw) imageKeepForOta();
     dest = fw ? FLASH_STAGE + FLASH_FW_HDR : slotAddr(!imageRec.slot) + HDR;
+#ifdef XFER_BENCH  // a list of {block shift, part, burst, gap, ack}, one per transfer
+    static const uint8_t bench[][5] = {XFER_BENCH};
+    static unsigned bn;
+    const uint8_t *bb = bench[bn++ % (sizeof(bench) / 5)];
+    xferShift = bb[0], xferPart = bb[1], xferBurst = bb[2], xferGapQ = bb[3], xferAck = bb[4];
+    printf("bench: shift %d part %d burst %d gap %d ack %d\n", bb[0], bb[1], bb[2], bb[3], bb[4]);
+#endif
     memset(&xfer, 0, sizeof(xfer));
     memset(&x, 0, sizeof(x));
     x.r = r;
@@ -233,9 +242,9 @@ bool imageFetch(const struct ImageReq *r) {
     free(bufs);
     xfer.ms = (timerGet() - t0) / TIMER_TICKS_PER_MSEC;
     xfer.bytes = r->size;
-    printf("img: %s, %lu bytes (%s, type %02x) in %lu ms = %lu B/s; %lu requests, %lu waits, %lu parts, %lu dups, %lu bad blocks, %lu dropped\n",
+    printf("img: %s, %lu bytes (%s, type %02x) in %lu ms = %lu B/s; %lu requests, %lu waits, %lu parts, %lu dups, %lu bad blocks, %lu dropped, %lu checksum errors\n",
            ok ? "ok" : "FAILED", r->size, x.auth ? "authenticated" : "encrypted", r->type, xfer.ms, r->size * 1000 / (xfer.ms ? xfer.ms : 1),
-           xfer.requests, xfer.waits, xfer.parts, xfer.dups, xfer.badBlocks, netRxDropped);
+           xfer.requests, xfer.waits, xfer.parts, xfer.dups, xfer.badBlocks, netRxDropped, netRxFcs);
     if (!ok || fw) return ok;
     struct EepromImageHeader h;
     memset(&h, 0, sizeof(h));

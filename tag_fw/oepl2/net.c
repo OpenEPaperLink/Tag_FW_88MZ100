@@ -28,10 +28,27 @@ static volatile uint32_t mHead, mTail;  // written by the interrupt / by the rea
 static uint8_t mTx[132] __attribute__((aligned(4)));
 static uint8_t mTxLen, mSeq;
 
+uint32_t netRxFcs;
+
+// The radio also delivers frames with a wrong checksum. CRC-16 (reflected 0x1021), four bits at a time
+static bool fcsOk(const uint8_t *f, int len) {
+    static const uint16_t t[16] = {0x0000, 0x1081, 0x2102, 0x3183, 0x4204, 0x5285, 0x6306, 0x7387, 0x8408, 0x9489, 0xA50A, 0xB58B, 0xC60C, 0xD68D, 0xE70E, 0xF78F};
+    uint16_t c = 0;
+    for (int i = 0; i < len; i++) {
+        c = c >> 4 ^ t[(c ^ f[i]) & 15];
+        c = c >> 4 ^ t[(c ^ f[i] >> 4) & 15];
+    }
+    return c == rd16(f + len);
+}
+
 // Radio interrupt: keep what is addressed to us on our network. A burst arrives faster than flash can be written.
 void radioRxHook(const uint8_t *f, int len, uint8_t rssi) {
     len -= 2;  // FCS
     if (len < HDR + 1 || len > 125 || (f[0] & ~0x20) != 0x41 || f[1] != 0xCC || rd16(f + 3) != OEPL2_PAN || memcmp(f + 5, mSelfMac, 8)) return;
+    if (!fcsOk(f, len)) {
+        netRxFcs++;
+        return;
+    }
     if (mHead - mTail >= QUEUE) {
         netRxDropped++;
         return;

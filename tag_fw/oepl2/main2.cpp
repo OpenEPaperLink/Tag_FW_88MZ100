@@ -590,12 +590,13 @@ static void coldStart(void) {
     aesInit();
     kvInit();
     loadIdentity();
-    S.resetReason = PMU_GetLastResetCause() ? 1 : 0;
+    uint32_t cause = PMU_GetLastResetCause();  // reading clears it
+    S.resetReason = cause ? 1 : 0;
     S.wake = WAKE_BOOT;
     S.flags = CI_BOOT;
     S.pend = P_ALL;
     netCtr = (uint32_t)storeNextEpoch() << 16;
-    printf("\nOEPL2 " BUILD_NAME " %04x, reset cause %lu, epoch %lu, MAC %02X%02X%02X%02X%02X%02X%02X%02X\n", FW_VERSION2, PMU_GetLastResetCause(), netCtr >> 16,
+    printf("\nOEPL2 " BUILD_NAME " %04x, reset cause %lu, epoch %lu, MAC %02X%02X%02X%02X%02X%02X%02X%02X\n", FW_VERSION2, cause, netCtr >> 16,
            mSelfMac[7], mSelfMac[6], mSelfMac[5], mSelfMac[4], mSelfMac[3], mSelfMac[2], mSelfMac[1], mSelfMac[0]);
     imageInit();
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
@@ -663,6 +664,7 @@ static void uiTest(void) {
 #endif
 
 int main(void) {
+    setupWDT();  // first of all: from here on a hang ends in a reset
     boardInit();
 #ifdef UI_TEST
     uiTest();
