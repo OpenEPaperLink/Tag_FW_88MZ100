@@ -218,7 +218,7 @@ static const char *model(void) {
     return s;
 }
 
-// The QR code holds the MAC and the pairing code: "OEPL2:0000021ECA8C743F:ABCD-EFGH-IJKM-NPQR (upper case: a smaller code)"
+// The QR code holds the MAC and the pairing code: "OEPL2:0000021234567890:ABCD-EFGH-IJKM-NPQR (upper case: a smaller code)"
 bool uiShowPairing(void) {
     char c[20], up[20], m[24];
     int n = 0;
