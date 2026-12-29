@@ -59,6 +59,10 @@ Times are measured. In modes 2 to 4 red comes out as black.
 | mode 4 | clear pinkish shadows, of the old black as well as of the old red: good for a preview before a full refresh |
 | as 4 with phase 2 three times, 3.0 s | very light pink shadows (not kept) |
 
+Twenty times mode 3 in a row with two cards in turn: still no shadows. The 21st came out as a full refresh, as it should.
+
+Charge for a new black and white image or a colour card, transfer included (3.0 V): mode 0 310 mC, mode 1 275 mC, mode 3 99 mC.
+
 The fast shake (phase 1) is what removes the shadows; it adds no charge. The original driver's short mode (phase 2 once and phase 3, 1.6 s) is not
 offered: it ends at **+193 / -47**, and up to +455 / -125 in the cold, at every refresh. The OEPL1 firmware still uses it for its own screens.
 

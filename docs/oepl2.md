@@ -43,7 +43,8 @@ Build flags for `main2`: `BATT_PERIOD=s`, `EMPTY_SLEEP_MS=ms`, `VOLT_TEST` (belo
 
 ## Tested on a 7.5" BWR tag
 Pairing, unpairing, check-ins from deep sleep, scanning, raw and zlib images (pixels compared), identify, reboot, redraw with icons, changing the
-MAC, firmware updates over the air, NFC content, the no-connection mode with shortened timers, and the battery limits with a falling supply.
+MAC, firmware updates over the air, NFC content, the no-connection mode with shortened timers, the battery limits with a falling
+supply, and the refresh modes with their limits (at 21 to 23 C only).
 
 Not tested: waking by phone, refusal of a wrong panel type by the tag itself (the coordinator refuses first), a real
 battery, a really bad radio link, the other panels.
