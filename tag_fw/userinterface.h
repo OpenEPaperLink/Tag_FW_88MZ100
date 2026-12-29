@@ -16,7 +16,7 @@ void showNoMAC();
 
 extern const uint16_t fwVersion;
 extern const char fwVersionSuffix[];
-extern __attribute__((section(".aon"))) bool lowBatteryShown;
-extern __attribute__((section(".aon"))) bool noAPShown;
+extern __attribute__((section(".aonshadow"))) bool lowBatteryShown;
+extern __attribute__((section(".aonshadow"))) bool noAPShown;
 
 #endif

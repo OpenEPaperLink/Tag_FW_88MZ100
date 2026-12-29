@@ -5,7 +5,7 @@
 #include "stdint.h"
 
 __attribute__((section(".aon"))) volatile uint32_t aonChecksum;
-__attribute__((section(".aon"))) volatile uint8_t aonShadow[AONSHADOW_SIZE];
+__attribute__((section(".aon"), aligned(4))) volatile uint8_t aonShadow[AONSHADOW_SIZE];
 
 bool aonRamValid = false;
 
@@ -34,7 +34,11 @@ bool loadValidateAonRam() {
 }
 
 void saveAonRam() {
-    memcpy((uint8_t *)aonShadow, (void *)(0x128000 - AONSHADOW_SIZE), AONSHADOW_SIZE);
+    // The always-on RAM only takes 32-bit writes: a byte written to it ends up in all four bytes of the word. So no memcpy() here,
+    // newlib-nano's copies bytes.
+    volatile uint32_t *dst = (volatile uint32_t *)aonShadow;
+    const uint32_t *src = (const uint32_t *)(0x128000 - AONSHADOW_SIZE);
+    for (uint32_t c = 0; c < AONSHADOW_SIZE / 4; c++) dst[c] = src[c];
     aonChecksum = 0x00000000;
     uint32_t checksum = 0xABBA5FF7;
     for (uint32_t c = 0x130000; c < 0x131000; c += 4) {
