@@ -5,7 +5,7 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x010D   // OEPL2 firmware version
+#define FW_VERSION2 0x010E   // OEPL2 firmware version
 #endif
 #ifndef BUILD_NAME
 #define BUILD_NAME "M2_88MZ_75_BWR"
@@ -66,7 +66,7 @@ extern struct SetRec setRec;
 struct ImageRec {              // the image on the screen (KV_IMAGE)
     uint32_t id, size;
     uint8_t type, slot;
-    uint8_t covered;           // 1: something else is on the screen (an update), draw it again after the start
+    uint8_t covered;           // not 0: not on the screen (new, or an update came over it), draw it after the start. Counts the tries
     uint8_t rsv;
 };
 extern struct ImageRec imageRec;

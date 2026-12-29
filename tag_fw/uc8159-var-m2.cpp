@@ -131,6 +131,7 @@ void uc8159::epdSetup() {
     // printf("Start=%lu\n", timerMs());
     initEPDGPIO();
     this->epdReset();
+    this->epdReset();  // twice: some panels do not wake from a longer deep sleep with one, and then never finish a refresh
     eepromWake();
     epdWrite(EPD_POWER_ON, 0);
     busyWaitUntil(EPD_IS_NOT_BUSY, 200);

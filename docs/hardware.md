@@ -29,3 +29,11 @@ NTAG I2C 1k (NXP) at I2C address 0x55. It works without supply; the tag only pow
   but answers no reads. It was repaired with one write to address 0: block 0 as it was, with 0xAA (0x55 << 1) as first byte. Better: never
   write block 0.
 - The I2C lines have pull-ups. Hold them low when the supply is off, or they keep feeding the chip.
+
+### Two traps with the display
+- **Reset it twice before use.** Some 7.5" panels do not wake with one reset pulse after a longer deep sleep (failed every time after 30 s,
+  worked after 3 s). They then ignore everything: the waveform table cannot be read and a refresh never ends. `epdSetup()` calls
+  `epdReset()` twice; both kinds of panel work with that.
+- **Look at the busy pin, not only for its edge.** `wait_busy_sleep()` arms the wake-up again every 0.5 s and clears it by doing so. A display
+  that got ready in that moment was missed and reported as failed after 75 s. So the level is read first, with the pin as a normal input:
+  as a wake-up pin it always reads 0.

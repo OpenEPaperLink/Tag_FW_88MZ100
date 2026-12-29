@@ -156,6 +156,11 @@ void wait_busy_sleep(int a1) {
     delay(1);
 
     while (1) {
+        if (v1) {  // Arming clears the pin's wake-up: a display that got ready just then was never seen, and "failed" after 75 s
+            GPIO_SetPinDir(EPD_BUSY, GPIO_INPUT);
+            GPIO_PinMuxFun(EPD_BUSY, 0);  // as a wake-up pin it always reads 0
+            if (GPIO_ReadPinLevel(EPD_BUSY)) break;
+        }
         RTC_CounterReset();
         RTC_IntClr(RTC_INT_CNT_UPP);
         NIVC_some_IRQ(0);
@@ -165,8 +170,10 @@ void wait_busy_sleep(int a1) {
         RTC_Start();
         enable_irq_for_pin(1, 27);
         __WFI();
+#ifndef TEST_MISS_EDGE  // tests: only the level counts
         if (Ext_Pin27_triggered == 1)
             break;
+#endif
         v1++;
         if (v1 >= 150) {  // 75 s: below 4 C a full refresh takes about 50 s
             printf("DRF BUSY CHECK FAIL\r\n");

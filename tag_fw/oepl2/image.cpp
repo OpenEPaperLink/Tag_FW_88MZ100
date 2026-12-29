@@ -260,5 +260,6 @@ bool imageFetch(const struct ImageReq *r) {
     imageRec.id = r->id;
     imageRec.size = r->size;
     imageRec.type = r->type;
+    imageRec.covered = !(r->flags & IMG_NO_DRAW);  // until it is drawn: a reset before that must not lose it
     return kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
 }

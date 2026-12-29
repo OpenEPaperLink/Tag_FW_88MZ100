@@ -77,6 +77,7 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define MAX_SLEEP_MS 86400000UL  // the 32 kHz counter runs for at most 36 hours
 #endif
 #define NO_EPOCH_SLEEP_MS (3600UL * 1000)
+#define COVERED_TRIES 3  // starts that try to draw an image that did not get on the screen
 #ifndef TIME_DIV  // tests: sleep this many times shorter
 #define TIME_DIV 1
 #endif
@@ -344,16 +345,18 @@ static struct RefreshReq refreshReq(const uint8_t *p, int len) {
 static void redraw(const struct RefreshReq *q = 0) {
     uint16_t time = 0;
     if (!imageRec.id) return;
+    if (!imageRec.covered) {  // half a drawing is no picture either
+        imageRec.covered = 1;
+        kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+    }
     for (int i = 0; i < (q ? q->n : 1); i++) {
         uiInit();
         if (!uiDrawImage(q ? q->mode[i] : 0)) break;
         time += S.refTime;
     }
     S.refTime = time;
-    if (imageRec.covered) {
-        imageRec.covered = 0;
-        kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
-    }
+    imageRec.covered = 0;
+    kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
 }
 
 static void lostAp(void) {
@@ -766,7 +769,11 @@ static void coldStart(void) {
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
         printf("paired, channel %d\n", S.channel);
-        if (imageRec.covered) redraw();
+        if (imageRec.covered && imageRec.covered <= COVERED_TRIES) {  // not for ever: drawing may be what resets it
+            imageRec.covered++;
+            kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+            redraw();
+        }
         return;
     }
     if (imageRec.id) {  // from before it was unpaired: the pairing code takes its place on the screen
