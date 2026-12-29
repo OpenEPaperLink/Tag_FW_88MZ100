@@ -34,8 +34,13 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
   decides: below 2.2 V no firmware updates, below 2.0 V one last check-in ("battery empty"), then no radio, flash or display any more and a
   new measurement once a day. It comes back by itself above 2.2 V. The icon goes by the value at rest: on below 2.55 V, off above 2.65 V.
 - **Watchdog:** 2.1 s, started first in `main()`.
+- **Message counters** (OEPL2_Protocol, spec/02-security.md): every start takes a new epoch, sent with only after it was read back from flash.
+  After damage to the storage it skips 1024 ahead. When the 65535 are used up, or the count is lost while there is a key, the tag drops its
+  key and shows the pairing screen. If the flash takes no new epoch, the tag stays silent and tries again every hour.
 
 ## Tests
+`tools/test_store_host.sh`: the storage and the message counters on a PC, with a power loss at every byte, damage and write errors.
+
 `make MAIN=test_crypto`, `test_store` (**erases the pairing**), `test_radio`, `test_wdt`, `test_nfc`, `test_nfcscan`: small programs to run from
 RAM. `test_nfcscan` with `-DNFC_REPAIR=0xAA,...` writes the chip's own 16 bytes of block 0 back when it has lost its I2C address.
 

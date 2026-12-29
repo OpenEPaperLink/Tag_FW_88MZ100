@@ -108,7 +108,10 @@ static bool send(void) { return Zigbee_tx_buffer(mTx, mTxLen) == 0; }
 
 static uint32_t nextCtr(void) {
     uint32_t c = netCtr++;
-    if (!(uint16_t)netCtr) netCtr = (uint32_t)storeNextEpoch() << 16;
+    if (!(uint16_t)netCtr) {
+        netCtr = (uint32_t)storeNextEpoch() << 16;
+        if (!netCtr) NVIC_SystemReset();  // the cold start sorts it out; nothing goes out before that
+    }
     return c;
 }
 

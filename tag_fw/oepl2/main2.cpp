@@ -76,6 +76,7 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define NOSIG_S 1800UL
 #define MAX_SLEEP_MS 86400000UL  // the 32 kHz counter runs for at most 36 hours
 #endif
+#define NO_EPOCH_SLEEP_MS (3600UL * 1000)
 #ifndef TIME_DIV  // tests: sleep this many times shorter
 #define TIME_DIV 1
 #endif
@@ -748,7 +749,16 @@ static void coldStart(void) {
     S.wake = WAKE_BOOT;
     S.flags = CI_BOOT;
     S.pend = P_ALL;
+    if (storeEpochGone()) {
+        printf("store: out of message counters, the tag has to be paired again\n");
+        storeForgetKeys();
+    }
     netCtr = (uint32_t)storeNextEpoch() << 16;
+    if (!netCtr) {  // the flash does not take it: rather silent than a counter twice. Try again later
+        printf("store: no safe message counter\n");
+        S.noEpoch = true;
+        sleepFor(NO_EPOCH_SLEEP_MS);
+    }
     printf("\nOEPL2 " BUILD_NAME " %04x, reset cause %lu, epoch %lu, MAC %02X%02X%02X%02X%02X%02X%02X%02X\n", FW_VERSION2, cause, netCtr >> 16,
            mSelfMac[7], mSelfMac[6], mSelfMac[5], mSelfMac[4], mSelfMac[3], mSelfMac[2], mSelfMac[1], mSelfMac[0]);
     imageInit();
@@ -1052,6 +1062,7 @@ int main(void) {
         coldStart();
     } else {
         warmStart();
+        if (S.noEpoch) reboot();
         if (S.supply == SUPPLY_EMPTY) {
             if (readLoaded() < LOAD_REVIVE_MV) sleepFor(EMPTY_SLEEP_MS);
             reboot();

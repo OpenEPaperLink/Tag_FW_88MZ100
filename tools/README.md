@@ -10,3 +10,4 @@ They talk to the boot ROM on /dev/ttyUSB0, with the adapter's DTR on the tag's r
 - `flashfw.py stage fw.bin`: put a firmware in the update area only, for the supply test's way back (see `docs/oepl2.md`)
 - `voltdec.py`: `decode(current in uA, samples per second)` finds the supply test's reports in a current recording. Needs numpy; run it for a self-test
 - `uidump.py log.txt prefix`: pictures from a `DEBUG_PIXEL_DUMP` log
+- `test_store_host.sh`: tests `tag_fw/oepl2/store.c` on the PC with simulated flash (gcc)

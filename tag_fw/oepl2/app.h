@@ -5,7 +5,7 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x010C   // OEPL2 firmware version
+#define FW_VERSION2 0x010D   // OEPL2 firmware version
 #endif
 #ifndef BUILD_NAME
 #define BUILD_NAME "M2_88MZ_75_BWR"
@@ -42,6 +42,7 @@ struct State {
     uint8_t supply;            // SUPPLY_*
     int8_t temp;
     bool lowBatt, noSignal;    // icons on the screen
+    bool noEpoch;              // no safe message counter: only sleep and try again
     uint8_t epdFault, epdFails;
     bool epdOff;
     uint8_t sinceClear;        // refreshes since the last one that removes ghosting

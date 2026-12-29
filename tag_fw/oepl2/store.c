@@ -10,6 +10,7 @@
 #define SEC 0x1000
 #define MAGIC 0x5632504F  // "OP2V"
 #define FIRST 16          // sector header: magic, sequence, ~sequence
+#define EPOCH_SKIP 1024   // more than two sectors can hold, so more than damage can hide
 
 struct Rec {
     uint8_t type, len;
@@ -18,6 +19,7 @@ struct Rec {
 
 static uint32_t mBase, mSeq, mEnd;  // active sector, its sequence number, first free offset
 static bool mDirty;                 // a record was cut off by a power loss: move to the other sector before appending
+static bool mDamaged;               // newer records may have been lost: the epoch found can be too old
 static uint16_t mAt[KV_TYPES];      // offset of the latest record of each type
 
 void flashRead(uint32_t addr, void *buf, uint32_t len) { FLASH_Read(FLASH_FAST_READ_QUAD_OUT, addr, (uint8_t *)buf, len); }
@@ -111,6 +113,14 @@ void kvInit(void) {
     mBase = okA && (!okB || (int32_t)(a - b) > 0) ? FLASH_KV_A : FLASH_KV_B;
     mSeq = mBase == FLASH_KV_A ? a : b;
     scan();
+    mDamaged = mDirty;
+    if (!okA || !okB) {  // a sector without a header should be blank: else it was being written, or it was the newer one
+        uint32_t w[16], other = mBase == FLASH_KV_A ? FLASH_KV_B : FLASH_KV_A;
+        for (uint32_t o = 0; o < SEC; o += sizeof(w)) {
+            flashRead(other + o, w, sizeof(w));
+            for (uint32_t i = 0; i < 16; i++) mDamaged |= w[i] != 0xFFFFFFFF;
+        }
+    }
 }
 
 int kvGet(uint8_t type, void *buf, uint32_t len) {
@@ -165,10 +175,28 @@ bool kvPut(uint8_t type, const void *buf, uint32_t len) {
     return false;
 }
 
+// A message counter must never come back under the same key: that would repeat a nonce. So 0 (send nothing) when the new epoch
+// is not surely in flash, when the 65535 are used up, and when there is a key or a pairing code but no epoch any more.
 uint16_t storeNextEpoch(void) {
+    uint16_t e = 0, now = 0;
+    if (kvGet(KV_EPOCH, &e, 2) != 2 && (mAt[KV_KEY] || mAt[KV_CODE])) return 0;
+    uint32_t next = e + 1u + (mDamaged ? EPOCH_SKIP : 0);
+    if (next > 0xFFFF) return 0;
+    e = next;
+    if (mDamaged) {  // into a fresh sector, or every start would skip again
+        if (!compact(KV_EPOCH, &e, 2)) return 0;
+        mDamaged = false;
+    } else if (!kvPut(KV_EPOCH, &e, 2)) return 0;
+    return kvGet(KV_EPOCH, &now, 2) == 2 && now == e ? e : 0;
+}
+
+bool storeEpochGone(void) {
     uint16_t e = 0;
-    kvGet(KV_EPOCH, &e, 2);
-    e++;
-    kvPut(KV_EPOCH, &e, 2);
-    return e;
+    if (kvGet(KV_EPOCH, &e, 2) != 2) return mAt[KV_KEY] || mAt[KV_CODE];
+    return e + 1u + (mDamaged ? EPOCH_SKIP : 0) > 0xFFFF;
+}
+
+// Key and code first: a power loss halfway must not leave them with a new count
+bool storeForgetKeys(void) {
+    return kvPut(KV_KEY, 0, 0) && kvPut(KV_CODE, 0, 0) && kvPut(KV_EPOCH, 0, 0) && compact(KV_EPOCH, 0, 0);
 }
