@@ -7,7 +7,11 @@ CPU := -mcpu=cortex-m3 -mthumb --specs=nano.specs
 PANEL ?= 75BWR
 # rows are drawn top to bottom: no need to keep unpacked data
 B := build/$(MAIN)$(if $(filter-out 75BWR,$(PANEL)),-$(PANEL))
+# SCREEN_CTRL: 0 UC8159, 1 UC8176. Only 75BWR has been tried on a tag
 SCREEN_75BWR := -DBUILD_NAME='"M2_88MZ_75_BWR"' -DSCREEN_W=640 -DSCREEN_H=384 -DSCREEN_BPP=2 -DSCREEN_CTRL=0 -DSCREEN_TYPE=0x05 -DOUT_CACHE_SIZE=512
+SCREEN_75BW := -DBUILD_NAME='"M2_88MZ_75_BW"' -DSCREEN_W=640 -DSCREEN_H=384 -DSCREEN_BPP=1 -DSCREEN_CTRL=0 -DSCREEN_TYPE=0x26 -DOUT_CACHE_SIZE=512
+SCREEN_42BWR := -DBUILD_NAME='"M2_88MZ_42_BWR"' -DSCREEN_W=400 -DSCREEN_H=300 -DSCREEN_BPP=2 -DSCREEN_CTRL=1 -DSCREEN_TYPE=0x12 -DOUT_CACHE_SIZE=512
+SCREEN_42BW := -DBUILD_NAME='"M2_88MZ_42_BW"' -DSCREEN_W=400 -DSCREEN_H=300 -DSCREEN_BPP=1 -DSCREEN_CTRL=1 -DSCREEN_TYPE=0x12 -DOUT_CACHE_SIZE=512
 OPT := -O2 -g -ffunction-sections -fdata-sections -fno-strict-aliasing -MMD -MP $(SCREEN_$(PANEL)) $(EXTRA)
 CFLAGS := $(CPU) $(OPT) -std=gnu99 -Wall -Wno-format -Wno-array-bounds
 CXXFLAGS := $(CPU) $(OPT) -std=gnu++17 -fno-exceptions -fno-rtti -Wall -Wno-format -Wno-array-bounds

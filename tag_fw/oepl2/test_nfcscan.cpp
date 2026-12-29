@@ -17,9 +17,9 @@ int main(void) {
     printf("\nTESTSCAN\n");
     i2cOff(); timerDelay(TIMER_TICKS_PER_MSEC * 1500); WDT_RestartCounter();  // a real power cycle
     i2cOn(); timerDelay(TIMER_TICKS_PER_MSEC * 50);
-#ifdef NFC_REPAIR  // this tag only: block 0 as read before its address byte was lost (first byte: address 0x55)
+#ifdef NFC_REPAIR  // block 0 of this very chip as read before its address byte was lost, 16 bytes, with 0xAA (address 0x55) first
     if (!i2cProbe(0x55)) {
-        static const uint8_t b0[17] = {0x00, 0xAA, 0x47, 0x2c, 0x72, 0x27, 0x5b, 0x80, 0x00, 0x44, 0x00, 0xff, 0xff, 0xe1, 0x10, 0xee, 0x00};
+        static const uint8_t b0[17] = {0x00, NFC_REPAIR};
         bool ok = i2cWrite(0, b0, 17);
         timerDelay(TIMER_TICKS_PER_MSEC * 50);
         printf("repair: accepted %d, 0x55 answers %d\n", ok, i2cProbe(0x55));

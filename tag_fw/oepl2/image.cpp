@@ -17,6 +17,7 @@ extern "C" {
 extern struct tagHardwareProfile tagProfile;
 
 struct ImageRec imageRec;
+#define STRONG_DBM -75
 struct XferStats xfer;
 uint8_t xferShift, xferGapQ, xferBurst, xferPart, xferAck = 1;
 
@@ -29,7 +30,6 @@ void imageInit(void) {
     if (!kvGet(KV_IMAGE, &imageRec, sizeof(imageRec))) memset(&imageRec, 0, sizeof(imageRec));
 }
 
-void imagePrepare(void) { flashErase(slotAddr(!imageRec.slot), FLASH_IMG_SIZE); }
 
 void imageKeepForOta(void) {
     uint8_t *b;
@@ -175,6 +175,8 @@ bool imageFetch(const struct ImageReq *r) {
     if (!r->size || r->size > max) return false;
     if (fw) imageKeepForOta();
     dest = nfc ? FLASH_AUX : fw ? FLASH_STAGE + FLASH_FW_HDR : slotAddr(!imageRec.slot) + HDR;
+    // Measured with 61440 bytes: 3.9 s without ACKs, 4.3 s with. A lost part costs a new request, so only on a good link
+    xferAck = S.rssi < STRONG_DBM;
 #ifdef XFER_BENCH  // a list of {block shift, part, burst, gap, ack}, one per transfer
     static const uint8_t bench[][5] = {XFER_BENCH};
     static unsigned bn;

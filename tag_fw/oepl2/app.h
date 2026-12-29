@@ -79,7 +79,6 @@ extern uint8_t xferShift, xferGapQ, xferBurst, xferPart, xferAck;  // transfer s
 void imageInit(void);
 bool imageFetch(const struct ImageReq *r);  // radio on; into the free slot (images) or the staging area (firmware)
 uint32_t imageAddr(void);
-void imagePrepare(void);                    // erase the free slot ahead of the next transfer
 void imageKeepForOta(void);                 // moves the image out of the staging area
 bool identSend(void);
 

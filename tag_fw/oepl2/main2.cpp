@@ -57,12 +57,17 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define PS_NOAP_S 300UL
 #define PS_PERIOD_MS 180000UL
 #define NOSIG_S 40UL
+#define MAX_SLEEP_MS 100000UL
 #else
 #define BATT_PERIOD (4UL * 3600)
 #define PS_UNPAIRED_S (24UL * 3600)            // not paired for a day
 #define PS_NOAP_S (7UL * 24 * 3600)            // paired, but no access point for a week
 #define PS_PERIOD_MS (7UL * 24 * 3600 * 1000)  // then a refresh every week
 #define NOSIG_S 1800UL
+#define MAX_SLEEP_MS 86400000UL  // the 32 kHz counter runs for at most 36 hours
+#endif
+#ifndef TIME_DIV  // tests: sleep this many times shorter
+#define TIME_DIV 1
 #endif
 
 enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15 };
@@ -242,6 +247,9 @@ static uint32_t pairStep(void) {
 // ---- access points ----------------------------------------------------------------------------------------------
 // DISCOVER on every channel; the AP with the best round trip (the weaker of the two directions) wins
 static bool scan(void) {
+#ifdef TEST_NO_AP
+    return false;
+#endif
     struct Frame f;
     uint8_t ka[16], bestKa[16], bestAp[8], bestCh = 0;
     int8_t best = -128;
@@ -561,13 +569,13 @@ static void sleepFor(uint32_t ms) {
     printf("(waiting %lu ms)\n", ms);
     for (uint64_t t = timerGet(); timerGet() - t < (uint64_t)ms * TIMER_TICKS_PER_MSEC;) WDT_RestartCounter();
 #else
-    uint32_t now = ms > 86400000 ? 86400000 : ms;  // the 32 kHz counter runs for at most 36 hours
+    uint32_t now = ms > MAX_SLEEP_MS ? MAX_SLEEP_MS : ms;
     S.sleepLeft = ms - now;
     S.ctr = netCtr;
     S.sleepAsked = now;
     printf("sleep %lu ms\n", ms);
     timerDelay(TIMER_TICKS_PER_MSEC * 5);  // let the UART finish
-    sleep_with_with_wakeup(now);
+    sleep_with_with_wakeup(now / TIME_DIV);
     while (1) __WFI();  // an interrupt came in between: the next one, or the watchdog
 #endif
 }
@@ -655,6 +663,10 @@ static void coldStart(void) {
         startRun();
         printf("paired, channel %d\n", S.channel);
         return;
+    }
+    if (imageRec.id) {  // from before it was unpaired: the pairing code takes its place on the screen
+        memset(&imageRec, 0, sizeof(imageRec));
+        kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
     }
     if (kvGet(KV_CODE, S.code, CODE_LEN) != CODE_LEN) {
         makeCode(S.code);

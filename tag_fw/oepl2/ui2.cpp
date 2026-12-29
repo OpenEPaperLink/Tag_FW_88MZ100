@@ -31,8 +31,12 @@ static int W, H;
 static bool big;
 
 void uiInit(void) {
+#ifdef UI_W  // tests: the layout of a smaller screen, in the corner of this one
+    W = UI_W, H = UI_H;
+#else
     W = tagProfile.xRes;
     H = tagProfile.yRes;
+#endif
     big = W >= 600;
     // The file system sits right behind the code in flash: no need to search for it
     if (!fsEntry) {
@@ -196,7 +200,7 @@ bool uiShowPairing(void) {
         put(40, 280, 0, 200, FONT_S, "Scan or type to pair:");
         put(20, 304, 1, W - 30, FONT_L, c);
     } else {
-        put(5, 50, 0, W, FONT_M, model());
+        put(5, 55, 0, W, FONT_M, model());
         addQR(130, 90, 2, 5, "OEPL2:%s:%s", m, up);
         put(8, 226, 1, W - 16, FONT_L, c);
     }
