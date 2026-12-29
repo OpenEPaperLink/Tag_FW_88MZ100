@@ -20,6 +20,8 @@ class Rom:
         t = time.time(); got = b''
         while b':' not in got:
             got += s.s.read(1)
+            if got.endswith(b'#OK0'):   # no valid firmware in flash: the ROM takes commands at once
+                time.sleep(0.02); s.s.reset_input_buffer(); return
             if time.time() - t > 2: raise IOError('no ROM prompt (hung USB adapter? replug it)')
         s.s.write(b':'); r = b''
         while not r.endswith(b'OK0'):

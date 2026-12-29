@@ -122,6 +122,9 @@ void addOverlay() {
     if (S.lowBatt) icon(W - ICON_W - 5, H - BATT_H - 7, BATT_H, &mBatt);
 }
 
+#ifdef VOLT_TEST
+uint32_t voltWaitEpd(void);
+#endif
 // Refresh with everything on the draw list. A display that keeps failing is left alone until a new image arrives.
 static bool show(uint8_t lut) {
     uint64_t t = timerGet();
@@ -132,8 +135,12 @@ static bool show(uint8_t lut) {
     selectLUT(lut);
     drawNoWait();
     uint32_t render = (timerGet() - t) / TIMER_TICKS_PER_MSEC;
+#ifdef VOLT_TEST
+    uint32_t busy = voltWaitEpd();
+#else
     epdWaitRdy();
     uint32_t busy = gSleepRtcCounter;
+#endif
     epdEnterSleep();
     ok = busy > 700 && busy < 44000;  // a refresh takes 1.6 to 31 s; 45 s is the driver's limit
     printf("ui: data %lu ms, refresh %lu ms%s\n", render, busy, ok ? "" : " FAILED");
@@ -265,6 +272,26 @@ bool uiShowSleeping(void) {
     return show(0);
 }
 
+#ifdef VOLT_TEST
+bool uiShowVolt(const char *s, uint8_t lut) {  // black and red areas, to judge the colours by
+    if (!begin()) return false;
+    put(20, 20, 0, W, FONT_L, "Supply test");
+    put(20, 80, 1, W, FONT_L, s);
+    put(20, 140, 0, W, FONT_M, lut ? "short refresh" : "full refresh");
+    uint8_t *box = (uint8_t *)malloc(4 + 35 * 140);
+    if (box) {
+        memset(box, 0xFF, 4 + 35 * 140);
+        ((uint16_t *)box)[0] = 280;
+        ((uint16_t *)box)[1] = 140;
+        addBufferedImage(20, 200, COLOR_BLACK, rotation::ROTATE_0, box, DRAW_NORMAL);
+        addBufferedImage(340, 200, COLOR_RED, rotation::ROTATE_0, box, DRAW_NORMAL);
+        free(box);
+    }
+    footer();
+    return show(lut);
+}
+#endif
+
 bool uiShowDiag(void) {
     char m[24], t[64];
     if (!begin()) return false;
@@ -274,7 +301,7 @@ bool uiShowDiag(void) {
     put(5, 5, 0, W, FONT_L, "Diagnostics");
     sprintf(t, "%s, firmware %04X", model(), FW_VERSION2);
     put(10, y, 0, W - 20, f, t);
-    sprintf(t, "Battery %d.%02d V, %d C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
+    sprintf(t, "Battery %d.%02d V, %d.%02d with radio, %d C", S.battery / 1000, S.battery % 1000 / 10, S.loaded / 1000, S.loaded % 1000 / 10, S.temp);
     put(10, y + d, 0, W - 20, f, t);
     if (S.haveAp) {
         macText(m, S.ap, false);

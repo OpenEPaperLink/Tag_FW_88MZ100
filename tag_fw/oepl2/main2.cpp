@@ -25,6 +25,7 @@ extern "C" {
 extern uint8_t WAKEUP_RF;
 extern volatile struct zigbeeCalibDataStruct zigbeeCalibData;
 }
+#include "../epd_interface.h"
 #include "../settings.h"
 #include "app.h"
 #include "board.h"
@@ -46,8 +47,15 @@ struct SetRec setRec;
 #endif
 static const uint8_t kChannels[4] = {CHANNELS};
 
-#define BATT_LOW_MV 2550
-#define BATT_CRITICAL_MV 2300
+#define BATT_LOW_MV 2550       // at rest: the icon
+#define BATT_LOW_HYST 100      // it goes away this much higher: every change is a full refresh
+// Under load (radio on). The chip worked down to 1.75 V and hung for good on a wake-up below that; the display still drew well at 1.83 V
+#define LOAD_UPDATE_MV 2200    // no firmware updates: a cut-off one needs the serial port
+#define LOAD_EMPTY_MV 2000     // switch off
+#define LOAD_REVIVE_MV 2200    // and on again
+#ifndef EMPTY_SLEEP_MS
+#define EMPTY_SLEEP_MS 86400000UL  // rarely: waking up is what hangs the chip
+#endif
 #define MAX_INTERVAL 1800
 #define MISS_RETRY_S 30
 #define SCAN_PERIOD (24UL * 3600)
@@ -59,7 +67,9 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define NOSIG_S 40UL
 #define MAX_SLEEP_MS 100000UL
 #else
+#ifndef BATT_PERIOD
 #define BATT_PERIOD (4UL * 3600)
+#endif
 #define PS_UNPAIRED_S (24UL * 3600)            // not paired for a day
 #define PS_NOAP_S (7UL * 24 * 3600)            // paired, but no access point for a week
 #define PS_PERIOD_MS (7UL * 24 * 3600 * 1000)  // then a refresh every week
@@ -84,7 +94,30 @@ static void reboot(void) {
 
 // ---- measurements -----------------------------------------------------------------------------------------------
 uint16_t readBattery(void) { return measureBattery(); }
+
+// With the receiver on: about 30 mA, as much as anything here draws for longer than a moment
+static uint16_t readLoaded(void) {
+    netRadioOn(S.channel ? S.channel : kChannels[0]);
+    timerDelay(TIMER_TICKS_PER_MSEC * 3);
+    uint16_t mv = measureBattery();
+    netRadioOff();
+    return mv;
+}
+
+static uint8_t readSupply(void) {
+    S.battery = readBattery();
+    S.loaded = readLoaded();
+    if (S.loaded < LOAD_EMPTY_MV) {  // twice, or it was only a dip
+        WDT_RestartCounter();
+        timerDelay(TIMER_TICKS_PER_SEC / 2);
+        S.loaded = readLoaded();
+    }
+    printf("supply: %d mV, %d mV with the radio on\n", S.battery, S.loaded);
+    return S.supply = S.loaded < LOAD_EMPTY_MV ? SUPPLY_EMPTY : S.loaded < LOAD_UPDATE_MV ? SUPPLY_NO_UPDATES : SUPPLY_OK;
+}
 int8_t readTemp(void) { return measureTemp(); }
+
+static void sleepFor(uint32_t ms);
 
 // ---- pairing ----------------------------------------------------------------------------------------------------
 // Randomness from the temperature ADC's noise and the drift between the 32 kHz RC oscillator and the crystal, mixed with AES
@@ -161,7 +194,6 @@ static void nfcPairText(bool withCode) {  // hold a phone against the tag to get
 static uint32_t powerSave(void) {
     printf("no network for too long: sleeping, refresh %d\n", S.week);
     S.powerSave = true;
-    S.battery = readBattery();
     S.lowBatt = S.battery < BATT_LOW_MV;
     S.epdOff = false;  // one try every week, even after earlier trouble
     uiInit();
@@ -311,6 +343,14 @@ static void doImage(const struct Frame *f) {
     r.type = f->body[19];
     r.flags = f->body[20];
     printf("cmd: image %lu, type %02x, %lu bytes, flags %02x\n", r.id, r.type, r.size, r.flags);
+    if (r.type == DT_FW && (S.supply != SUPPLY_OK || measureBattery() < LOAD_UPDATE_MV)) {  // (the radio is on)
+        printf("ota: refused, the battery is too low\n");
+        S.sinceBatt = BATT_PERIOD;  // the next check-in tells why
+        S.ackSeq = seq;
+        S.flags |= CI_OTA_REJECT;
+        S.soon = 1;
+        return;
+    }
     if (r.type != DT_FW && r.id == imageRec.id) {  // on the screen already (the confirming check-in was lost)
         S.ackSeq = seq;
         return;
@@ -378,6 +418,9 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         wr16(t, S.battery);
         t[2] = S.temp;
         p = tlv(p, 0x10, 3, t);
+        wr16(t, S.loaded);
+        t[2] = S.supply;
+        p = tlv(p, 0x08, 3, t);
     }
     int d = S.rssi - S.rssiSent;
     *withRssi = !S.sentValid || d >= 3 || d <= -3;
@@ -399,6 +442,7 @@ static void command(const struct Frame *f) {
     uint16_t seq = rd16(f->body + 6);
     uint8_t cmd = f->body[10], n = f->len, all0 = 0, allF = 0xFF;
     const uint8_t *a = f->body + 11;
+    if (S.supply == SUPPLY_EMPTY) return;            // that was the last check-in: the command waits for a new battery
     if (cmd != 1 && seq && seq == S.ackSeq) return;  // carried out already
     if (!cmd) return;
     if (cmd == 1) {
@@ -454,9 +498,12 @@ static void command(const struct Frame *f) {
                 S.lowBatt = lb;
             }
             break;
+        case 11:  // MEASURE: the check-in after this one has the values
+            S.sinceBatt = BATT_PERIOD;
+            break;
     }
     S.ackSeq = seq;
-    S.soon = 5;
+    S.soon = cmd == 11 ? 1 : 5;
 }
 
 static bool checkin(void) {
@@ -521,16 +568,6 @@ static uint32_t runStep(void) {
         }
         S.noAp = 0;
     }
-    if (S.sinceBatt >= BATT_PERIOD) {
-        S.sinceBatt = 0;
-        S.battery = readBattery();
-        S.temp = readTemp();
-        S.pend |= P_BATT;
-        if ((S.battery < BATT_LOW_MV) != S.lowBatt) {
-            S.lowBatt = !S.lowBatt;
-            redraw();
-        }
-    }
     if (S.flags & CI_PAIRED && !imageRec.id) {
         uiInit();
         uiShowPaired();
@@ -555,7 +592,6 @@ static uint32_t runStep(void) {
     S.soon = 0;
     if (S.misses && s > MISS_RETRY_S) s = MISS_RETRY_S;  // the interval itself stays
     S.sinceScan += s;
-    S.sinceBatt += s;
     if (S.misses) {
         S.withoutAp += s;
         lostAp();
@@ -639,6 +675,24 @@ static void loadIdentity(void) {
     }
 }
 
+// Every 4 hours, paired or not
+static void checkSupply(void) {
+    S.sinceBatt = 0;
+    readSupply();
+    S.temp = readTemp();
+    S.pend |= P_BATT;
+    if (S.supply == SUPPLY_EMPTY) {
+        printf("supply: empty, switching off\n");
+        if (S.paired && S.haveAp) checkin();  // the last one, tells why it goes quiet
+        S.sleepLeft = 0;
+        sleepFor(EMPTY_SLEEP_MS);
+    }
+    if (S.lowBatt ? S.battery >= BATT_LOW_MV + BATT_LOW_HYST : S.battery < BATT_LOW_MV) {
+        S.lowBatt = !S.lowBatt;
+        if (S.paired && !S.powerSave) redraw();
+    }
+}
+
 static void coldStart(void) {
     memset(&S, 0, sizeof(S));
     zigbeeCalibData.isValid = false;
@@ -647,6 +701,9 @@ static void coldStart(void) {
     timerInit();
     setupWDT();
     aesInit();
+    loadIdentity();
+    epdSleepOnly();
+    if (readSupply() == SUPPLY_EMPTY) sleepFor(EMPTY_SLEEP_MS);  // before anything is written: an empty battery makes the tag start over and over
     kvInit();
     loadIdentity();
     uint32_t cause = PMU_GetLastResetCause();  // reading clears it
@@ -674,7 +731,6 @@ static void coldStart(void) {
     }
     printf("pairing code: %.4s-%.4s-%.4s-%.4s\n", S.code, S.code + 4, S.code + 8, S.code + 12);
     deriveKp(S.code, mSelfMac, S.kp);
-    S.battery = readBattery();
     S.lowBatt = S.battery < BATT_LOW_MV;
     nfcPairText(true);
     uiInit();
@@ -728,6 +784,219 @@ static void uiTest(void) {
 }
 #endif
 
+#ifdef VOLT_TEST  // supply test: known loads one after another and the supply voltage as the chip sees it. After power-on also a short
+// and a full refresh. Never uses the network's channels, never writes settings.
+extern "C" uint8_t Zigbee_tx_buffer(uint8_t *tx_buffer, int len);
+static uint32_t vMin, vMax, vSum, vN;
+static void vStart(void) {
+    ADC_CFG_Type c;  // as measureBattery()
+    c.adcResolution = ADC_RESOLUTION_16BIT;
+    c.adcVrefSource = ADC_VREF_VCAU;
+    c.adcGainSel = ADC_GAIN_1;
+    c.adcClockDivider = ADC_CLOCK_DIVIDER_4;
+    c.adcBiasMode = ADC_BIAS_FULL;
+    ADC_Reset();
+    ADC_ModeSelect(ADC_MODE_ADC);
+    ADC_ChannelConfig(ADC_VBATS);
+    ADC_Init(&c);
+    ADC_Enable();
+    vMin = 99999, vMax = vSum = vN = 0;
+}
+static uint32_t vSample(void) {
+    ADC_ConversionStart();
+    ADC_IntClr(ADC_RDY);
+    for (uint32_t i = 0; !ADC_GetStatus(ADC_STATUS_RDY) && i < 100000; i++);
+    ADC_ConversionStop();
+    uint32_t v = ADC_GetConversionResult() * 5940 / 32768;
+    if (v < vMin) vMin = v;
+    if (v > vMax) vMax = v;
+    vSum += v;
+    vN++;
+    return v;
+}
+static uint32_t vMean(ADC_VrefSource_Type ref, uint32_t full) {
+    ADC_CFG_Type c;
+    c.adcResolution = ADC_RESOLUTION_16BIT;
+    c.adcVrefSource = ref;
+    c.adcGainSel = ADC_GAIN_1;
+    c.adcClockDivider = ADC_CLOCK_DIVIDER_4;
+    c.adcBiasMode = ADC_BIAS_FULL;
+    ADC_Reset();
+    ADC_ModeSelect(ADC_MODE_ADC);
+    ADC_ChannelConfig(ADC_VBATS);
+    ADC_Init(&c);
+    ADC_Enable();
+    int32_t sum = 0;
+    for (int i = 0; i < 96; i++) {
+        ADC_ConversionStart();
+        ADC_IntClr(ADC_RDY);
+        for (uint32_t w = 0; !ADC_GetStatus(ADC_STATUS_RDY) && w < 100000; w++);
+        ADC_ConversionStop();
+        if (i >= 32) sum += ADC_GetConversionResult();
+    }
+    return sum / 64 * full / 32768;
+}
+static void vFor(uint32_t ms) {
+    for (uint64_t t = timerGet(); timerGet() - t < ms * TIMER_TICKS_PER_MSEC;) vSample(), WDT_RestartCounter();
+}
+// instead of sleeping until the display is ready; ms, 0: it never got busy
+static uint32_t vEpdMs;
+uint32_t voltWaitEpd(void) {
+    uint64_t t = timerGet();
+    uint32_t ms = 0;
+    vStart();
+    while (GPIO_ReadPinLevel(EPD_BUSY) == GPIO_IO_LOW && ms < 45000) {
+        vSample();
+        WDT_RestartCounter();
+        ms = (timerGet() - t) / TIMER_TICKS_PER_MSEC;
+    }
+    vEpdMs = ms;
+    return ms;
+}
+// The readings of one cycle. They leave the tag without wires: the radio is switched on and off, and whoever measures the
+// supply current reads the bits (3 ms per half, Manchester, 55 55 55 D5 first). A copy goes to flash.
+struct __attribute__((packed)) VoltRec {
+    uint8_t cycle, cold, cause, ok;  // ok: 1 tx, 2 flash, 4 short refresh, 8 full refresh, 0x80 display done
+    uint16_t idleV, bootI, onV, rxMin, txV, txI, offV, offI, flashI;  // V: 1.8 V reference, I: internal one
+    uint8_t brn, rsv;
+    uint16_t bwMs, bwMin, fullMs, fullMin;
+    uint16_t crc;
+};
+#define VT_LOG (FLASH_AUX + 0x1000)
+#define VT_LOG_END (FLASH_AUX + 0x3000)
+static uint16_t vCrc(const uint8_t *p, int n) {
+    uint16_t c = 0xFFFF;
+    while (n--) {
+        c ^= (uint16_t)*p++ << 8;
+        for (int i = 0; i < 8; i++) c = (c & 0x8000) ? (c << 1) ^ 0x1021 : c << 1;
+    }
+    return c;
+}
+static void vSend(struct VoltRec *r) {
+    static const uint8_t pre[4] = {0x55, 0x55, 0x55, 0xD5};
+    volatile uint32_t *rf[3] = {(volatile uint32_t *)0x4C000000, (volatile uint32_t *)0x4C010000, (volatile uint32_t *)0x4C010004};
+    uint32_t on[3], off[3] = {0, 0, 0x10000000};
+    r->crc = vCrc((uint8_t *)r, sizeof(*r) - 2);
+    printf("VT rec ");
+    for (uint32_t i = 0; i < sizeof(*r); i++) printf("%02x", ((uint8_t *)r)[i]);
+    printf("\n");
+    for (uint32_t a = VT_LOG; a + sizeof(*r) <= VT_LOG_END; a += 40) {
+        uint32_t w;
+        flashRead(a, &w, 4);
+        if (w != 0xFFFFFFFF) continue;
+        flashWrite(a, r, sizeof(*r));
+        break;
+    }
+    netRadioOn(15);
+    for (int i = 0; i < 3; i++) on[i] = *rf[i];
+    uint64_t t = timerGet();
+    for (uint32_t i = 0; i < 4 + sizeof(*r); i++) {
+        uint8_t b = i < 4 ? pre[i] : ((uint8_t *)r)[i - 4];
+        for (int h = 0; h < 16; h++) {  // least significant bit first; 1: on, off
+            bool lvl = (b >> (h / 2) & 1) ^ (h & 1);
+            for (int k = 0; k < 3; k++) *rf[k] = lvl ? on[k] : off[k];
+            t += 3 * TIMER_TICKS_PER_MSEC;
+            while ((int64_t)(timerGet() - t) < 0);
+        }
+        WDT_RestartCounter();
+    }
+    for (int k = 0; k < 3; k++) *rf[k] = on[k];
+    netRadioOff();
+}
+static void voltTest(void) {
+    static uint8_t buf[4096], fr[132] __attribute__((aligned(4)));
+    char line[40];
+    struct VoltRec r;
+    memset(&r, 0, sizeof(r));
+    uint32_t cause = PMU_GetLastResetCause();
+    setupCLKCalib();  // also slows the flash bus down: at the speed the ROM leaves it at, long reads fail
+    bool cold = !loadValidateAonRam();
+    if (cold) {
+        clearAonRam();
+        memset(&S, 0, sizeof(S));
+        S.rc32k = setupRTC(0);
+    } else
+        setupRTC(S.rc32k);
+    setupGPIO();
+    timerInit();
+    aesInit();
+    printf("\nVT boot %s cycle %d cause %lx\n", cold ? "cold" : "warm", S.week, cause);
+    r.cycle = S.week, r.cold = cold, r.cause = cause;
+    vStart(), vFor(50);
+    r.idleV = vSum / vN;
+    r.bootI = vMean(ADC_VREF_INTERNAL, 3600);
+    loadIdentity();
+
+    // Back to the normal firmware (waiting in the staging area): the supply going up and down by 0.2 V five times in a row
+    int d = r.bootI - S.vtLast;
+    if (S.vtLast) S.vtAlt = (S.vtAlt & 1 ? d < -200 : d > 200) ? S.vtAlt + 1 : d > 200 ? 1 : 0;
+    S.vtLast = r.bootI;
+    printf("VT supply %d, steps %d\n", r.bootI, S.vtAlt);
+#ifdef VOLT_RESTORE_AFTER
+    if (S.week == VOLT_RESTORE_AFTER) S.vtAlt = 5;
+#endif
+    if (S.vtAlt >= 5) {
+        const uint32_t size = VOLT_RESTORE_SIZE;
+        uint8_t c = otaCheck(size, true);
+        printf("VT restoring the normal firmware, check %d\n", c);
+        S.vtAlt = 0;
+        if (c == OTA_OK || c == OTA_SAME) otaApply(size);
+    }
+    if (S.week >= 90) {  // forgotten on the bench: spare the flash and the air until the next power-on
+        sleep_with_with_wakeup(20000);
+        while (1) __WFI();
+    }
+
+    uint32_t brn = PMU->PMIP_BRN.WORDVAL;  // the brown-out detector: which of its 8 levels lie above the supply?
+    for (int l = 0; l < 8; l++) {
+        PMU->PMIP_BRN.BF.BRNDET_EN = 0;
+        PMU->PMIP_BRN.BF.BRNTRIG_CTRL = l;
+        PMU->PMIP_BRN.BF.BRNDET_EN = 1;
+        timerDelay(TIMER_TICKS_PER_MSEC * 5);
+        r.brn |= PMU->PMIP_BRN.BF.BRNDET_OUT << l;
+    }
+    PMU->PMIP_BRN.WORDVAL = brn;
+
+    netRadioOn(15);
+    r.onV = vMean(ADC_VREF_VCAU, 5940);
+    vStart(), vFor(200);
+    r.rxMin = vMin;
+    memset(fr, 0x55, sizeof(fr));
+    fr[0] = 0x41, fr[1] = 0xC8, fr[3] = fr[4] = 0x77;  // a broadcast for a network nobody uses
+    int bad = 0;
+    vStart();
+    for (int i = 0; i < 25; i++) bad += Zigbee_tx_buffer(fr, 125) != 0, vSample(), WDT_RestartCounter();
+    if (!bad) r.ok |= 1;
+    r.txV = vMean(ADC_VREF_VCAU, 5940);
+    r.txI = vMean(ADC_VREF_INTERNAL, 3600);
+    netRadioOff();
+    r.offV = vMean(ADC_VREF_VCAU, 5940);
+    r.offI = vMean(ADC_VREF_INTERNAL, 3600);
+
+    for (uint32_t i = 0; i < sizeof(buf); i++) buf[i] = i * 197 + (i >> 8) + S.week;
+    if (flashErase(FLASH_AUX, 0x1000) && flashWrite(FLASH_AUX, buf, 0x1000)) r.ok |= 2;
+    r.flashI = vMean(ADC_VREF_INTERNAL, 3600);
+    vSend(&r);
+
+    if (cold) {
+        S.battery = r.offI;
+        uiInit();
+        sprintf(line, "%d.%03d V", r.offI / 1000, r.offI % 1000);
+        if (uiShowVolt(line, 2)) r.ok |= 4;
+        r.bwMs = vN ? vEpdMs : 0, r.bwMin = vMin;
+        if (uiShowVolt(line, 0)) r.ok |= 8;
+        r.fullMs = vEpdMs, r.fullMin = vMin;
+        r.ok |= 0x80;
+        vSend(&r);
+    }
+    S.week++;
+    printf("VT sleep\n");
+    timerDelay(TIMER_TICKS_PER_MSEC * 5);
+    sleep_with_with_wakeup(5000);
+    while (1) __WFI();
+}
+#endif
+
 int main(void) {
     mRtcRaw = RTC->INT_RAW_REG.WORDVAL;  // did the timer run out, or did a pin wake us?
     mRtcCount = RTC->CNT_VAL_REG.WORDVAL;
@@ -736,12 +1005,19 @@ int main(void) {
 #ifdef UI_TEST
     uiTest();
 #endif
+#ifdef VOLT_TEST
+    voltTest();
+#endif
     setupCLKCalib();
     if (!loadValidateAonRam()) {
         clearAonRam();
         coldStart();
     } else {
         warmStart();
+        if (S.supply == SUPPLY_EMPTY) {
+            if (readLoaded() < LOAD_REVIVE_MV) sleepFor(EMPTY_SLEEP_MS);
+            reboot();
+        }
 #ifdef WAKE_DEBUG
         printf("wake: rtc raw %08lx count %lu\n", mRtcRaw, mRtcCount);
 #endif
@@ -759,7 +1035,9 @@ int main(void) {
     }
     while (1) {
         WDT_RestartCounter();
+        if (S.sinceBatt >= BATT_PERIOD || S.powerSave) checkSupply();
         uint32_t ms = S.powerSave ? powerSave() : S.paired ? runStep() : pairStep();
+        S.sinceBatt += ms / 1000;
         if (ms) sleepFor(ms);
     }
 }

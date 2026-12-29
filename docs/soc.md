@@ -27,6 +27,7 @@ Reading them in any size is fine.
 ## Boot ROM
 UART2 (GPIO4 TX, GPIO6 RX), 115200 baud. After a reset the ROM sends `:` within 3 ms. Answer `:` and it says `OK0` and takes commands: read and
 write RAM, registers and flash, erase flash, run code. With no answer it starts the firmware after about 3 s.
+Without a valid firmware (an interrupted update) it says `#OK0` instead and takes commands at once. It then draws 9 mA until it gets them.
 
 The first 32 bytes of flash are the boot header:
 
@@ -59,6 +60,21 @@ With an open password the ROM should also switch on SWD (GPIO14 clock, GPIO15 da
 ## Reset cause
 PMU LAST_RESET (4A080034): bit 0 software reset, bit 1 lock-up, bit 2 watchdog; 0 after power-on or the reset pin. **Reading clears it**,
 so read it once.
+
+## Supply voltage: ADC and brown-out detector
+Measured with a PPK2 as supply, on power-ons (about 5 ohm of wires and PPK2 in between, the same at every voltage).
+- **Use the internal 1.2 V reference** (`ADC_VREF_INTERNAL`, channel `ADC_VBATS` = a third of the supply, full scale 3.6 V): right within a few
+  10 mV from 1.8 to 3.3 V, and it does not care about the radio.
+- `ADC_VREF_VCAU`, the 1.8 V analog supply that the original code used, moves with the radio: up to 0.17 V too much before the radio's first use and
+  while it is on, right after `radioShutdown()`.
+- The brown-out detector (PMU PMIP_BRN, 4A080084) has eight levels, BRNTRIG_CTRL 0 to 7; BRNDET_OUT says whether the supply is below. A
+  higher number trips earlier: 7 between 2.22 and 2.18 V, 6 at about 2.09, 5 between 2.02 and 1.98, 4 between 1.92 and 1.88,
+  3 between 1.83 and 1.75. 0 to 2 did not trip. Not used by the firmware.
+- Below about 1.75 V the chip hangs on the wake-up from deep sleep, before any of our code runs. See `oepl2.md`.
+
+## Flash bus speed
+After a boot from flash the ROM leaves the QSPI clock at its fastest (CONF 1); long reads then go wrong. `setupCLKCalib()` sets it to half (CONF 2), so
+call it before anything reads the flash.
 
 ## Watchdog
 DesignWare. The time is 2^(16+n) cycles; at 64 MHz the firmware's 2^27 is **2.1 s** (measured). It does not run in deep sleep. The OEPL2

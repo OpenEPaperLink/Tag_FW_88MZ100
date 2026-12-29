@@ -42,7 +42,7 @@ uint8_t otaCheck(uint32_t size, bool force) {
         for (int i = 0; i < 1024; i++) {
             if (!mCodeLen && b[i] == '-' && !memcmp(b + i + 1, "--OEPL_FS!", 10)) mCodeLen = o + i;
             if (result != OTA_BAD || b[i] != 'O' || memcmp(b + i, fwMarker, MARK_LEN)) continue;
-            if (!memcmp(b + i, fwMarker, strlen(fwMarker) + 1)) result = OTA_SAME;
+            if (!memcmp(b + i, fwMarker, strlen(fwMarker) + 1)) result = force ? OTA_OK : OTA_SAME;  // same version, another build
             else if (!memcmp(b + i, fwMarker, build + 1)) result = OTA_OK;
             else result = force ? OTA_OK : OTA_OTHER_BUILD;
         }

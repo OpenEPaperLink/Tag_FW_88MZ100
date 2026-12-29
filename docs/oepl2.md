@@ -22,22 +22,51 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
 - **Images:** raw or zlib (8 KB window), two slots, so a failed transfer leaves the old image intact. 61440 bytes take 4 s, a zlib image
   of 2 KB 0.13 s. ACKs are off on a strong link (8% faster) and on below -75 dBm.
 - **Updates over the air:** received into a staging area, checked for size, start address and panel type, then copied over the old firmware.
-  A power cut during that last copy (2 s) needs the serial port to recover.
+  A power cut during that last copy (2 s, the screen says "Updating...") leaves no valid firmware: flash it again over the serial port. The
+  settings and the pairing survive that. A forced update also installs another build with the same version number.
 - **No access point:** icon after 30 minutes. After a week (unpaired: a day) the tag stops searching and shows "Sleeping", refreshed every week
   in one of eight places. A reset ends it, and so should a phone.
 - **NFC:** writes content from the web page. A phone should wake the tag for a check-in at once; a second tap within a minute shows
   a diagnostics screen. Not tried with a phone yet.
+- **Battery:** measured at boot, every 4 hours and on the MEASURE command, at rest and with the radio on (about 30 mA). The value under load
+  decides: below 2.2 V no firmware updates, below 2.0 V one last check-in ("battery empty"), then no radio, flash or display any more and a
+  new measurement once a day. It comes back by itself above 2.2 V. The icon goes by the value at rest: on below 2.55 V, off above 2.65 V.
 - **Watchdog:** 2.1 s, started first in `main()`.
 
 ## Tests
 `make MAIN=test_crypto`, `test_store` (**erases the pairing**), `test_radio`, `test_wdt`, `test_nfc`, `test_nfcscan`: small programs to run from
 RAM. `test_nfcscan` with `-DNFC_REPAIR=0xAA,...` writes the chip's own 16 bytes of block 0 back when it has lost its I2C address.
 
-Build flags for `main2`: `NO_SLEEP`, `NO_DRAW`, `FAST_DRAW`, `FAST_TIMERS`, `TIME_DIV=n`, `TEST_NO_AP`, `CHANNELS=...`, `XFER_BENCH=...`, `UI_TEST`.
+Build flags for `main2`: `BATT_PERIOD=s`, `EMPTY_SLEEP_MS=ms`, `VOLT_TEST` (below), `NO_SLEEP`, `NO_DRAW`, `FAST_DRAW`, `FAST_TIMERS`, `TIME_DIV=n`, `TEST_NO_AP`, `CHANNELS=...`, `XFER_BENCH=...`, `UI_TEST`.
 
 ## Tested on a 7.5" BWR tag
 Pairing, unpairing, check-ins from deep sleep, scanning, raw and zlib images (pixels compared), identify, reboot, redraw with icons, changing the
-MAC, firmware updates over the air (three), NFC content, and the no-connection mode with shortened timers.
+MAC, firmware updates over the air, NFC content, the no-connection mode with shortened timers, and the battery limits with a falling supply.
 
-Not tested: waking by phone, refusal of a wrong panel type by the tag itself (the coordinator refuses first), battery operation and sleep
-current, a really bad radio link, the other panels.
+Not tested: waking by phone, refusal of a wrong panel type by the tag itself (the coordinator refuses first), a real
+battery, a really bad radio link, the other panels.
+
+## Power (PPK2 at 3.0 V, nothing else connected)
+| | |
+|---|---|
+| deep sleep | 3.0 uA |
+| check-in | 48 ms, 0.79 mC; about 20 ms of it is the boot ROM copying the code to RAM |
+| new image with a full refresh | 31 s, 278 mC (0.08 mAh), 20 mC of it for the transfer |
+| average with a check-in every 30 s / 5 min / 30 min | 30 / 5.7 / 3.5 uA |
+
+After power-on the display module draws 8 or 28 uA extra until it has been started and put to sleep once; the firmware does that at every cold
+start (`epdSleepOnly()`). Compared with doing nothing, three power-ons each: 11.0 uA without, 3.3 uA with.
+
+### Lowest supply
+Voltages as the chip itself measures them, internal reference:
+
+| | |
+|---|---|
+| radio, flash, full refresh with good black and red | down to 1.83 V, the lowest tried with the display |
+| radio and flash after a wake-up | down to 1.75 V |
+| below that | hangs on the wake-up from deep sleep, before `main()`, at 4 to 13 mA. The watchdog does not help, often a higher supply neither: only a power cut |
+
+`VOLT_TEST` (with `VOLT_RESTORE_SIZE=<size of the normal firmware>`, which waits in the update area: `flashfw.py stage`) repeats these loads in
+every cycle and reports through the supply current: the radio is switched on and off, 3 ms per half bit, Manchester coded. So nothing but
+the supply has to be connected; a serial adapter would feed the tag through its pins. Five steps of the supply up and down by more than
+0.2 V, one per cycle, put the normal firmware back.

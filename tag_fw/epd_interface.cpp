@@ -30,6 +30,7 @@ extern "C" {
 #include "../shared/oepl-proto.h"
 
 __attribute__((section(".aonshadow"))) epdInterface *epd;
+void epdEnterSleep();
 __attribute__((section(".aonshadow"))) tagSpecs tag;
 epdInterface::~epdInterface() {
 }
@@ -50,6 +51,12 @@ void epdSetup() {
     epd->Yres = tagProfile.yRes;
     epd->bpp = tagProfile.bpp;
     epd->epdSetup();
+}
+
+// After power-on the display draws 8 to 28 uA until it is told to sleep. Its flash chip takes that only from a controller that has been started
+void epdSleepOnly() {
+    epdSetup();
+    epdEnterSleep();
 }
 
 void epdEnterSleep() {

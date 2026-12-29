@@ -43,6 +43,7 @@ extern epdInterface *epd;
 
 void epdSetup();
 void epdEnterSleep();
+void epdSleepOnly();
 
 void draw();
 void drawNoWait();

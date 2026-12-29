@@ -38,7 +38,8 @@ struct State {
     uint8_t wake, resetReason;
     uint8_t otaPending;
     uint32_t otaSize;
-    uint16_t battery;
+    uint16_t battery, loaded;  // mV: at rest, with the radio on
+    uint8_t supply;            // SUPPLY_*
     int8_t temp;
     bool lowBatt, noSignal;    // icons on the screen
     uint8_t epdFault, epdFails;
@@ -49,6 +50,9 @@ struct State {
     uint16_t nfcLen;
     bool tapped;               // the last wake was a phone; a second tap shows the diagnostics screen
     bool diagShown;
+#ifdef VOLT_TEST
+    uint16_t vtLast, vtAlt;    // supply test: idle voltage of the last cycle, up-down steps in a row
+#endif
 };
 extern struct State S;
 extern struct KeyRec keyRec;
@@ -92,11 +96,15 @@ bool uiShowPaired(void);
 bool uiShowSleeping(void);
 bool uiShowUpdating(void);
 bool uiShowDiag(void);
+#ifdef VOLT_TEST
+bool uiShowVolt(const char *s, uint8_t lut);
+#endif
 bool uiDrawImage(void);
 
 void macText(char *out, const uint8_t *mac, bool colons);
 uint16_t readBattery(void);
 int8_t readTemp(void);
+enum { SUPPLY_OK, SUPPLY_NO_UPDATES, SUPPLY_EMPTY };
 enum { NFC_OK, NFC_NO_CHIP, NFC_IO, NFC_VERIFY, NFC_TOO_BIG, NFC_XFER };
 void nfcDetect(void);
 void nfcReadId(uint8_t *block0);  // serial number, lock bytes, capability container with the real size

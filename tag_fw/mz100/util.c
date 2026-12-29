@@ -85,8 +85,9 @@ uint32_t measureBattery(void) {
     uint32_t result = 0;
     ADC_CFG_Type adc_config;
     adc_config.adcResolution = ADC_RESOLUTION_16BIT;
-    adc_config.adcVrefSource = ADC_VREF_VCAU;  // 1.8V
-    adc_config.adcGainSel = ADC_GAIN_1;        // range 0 - 1.8V
+    // Not ADC_VREF_VCAU: that 1.8 V supply moves by 6% with the radio, and with it every reading
+    adc_config.adcVrefSource = ADC_VREF_INTERNAL;  // 1.2V
+    adc_config.adcGainSel = ADC_GAIN_1;            // range 0 - 1.2V, a supply of up to 3.6V
     adc_config.adcClockDivider = ADC_CLOCK_DIVIDER_4;
     adc_config.adcBiasMode = ADC_BIAS_FULL;
 
@@ -110,7 +111,7 @@ uint32_t measureBattery(void) {
         while (!ADC_GetStatus(ADC_STATUS_RDY))
             ;
         ADC_ConversionStop();
-        result += ADC_GetConversionResult() * 5940 / 32768;
+        result += ADC_GetConversionResult() * 3600 / 32768;
     }
     result /= 128;
     printf("Voltage: %imV\r\n", result);
