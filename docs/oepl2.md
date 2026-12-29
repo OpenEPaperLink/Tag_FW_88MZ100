@@ -18,6 +18,7 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
 ## What it does
 - **Pairing:** shows a code and a QR code (`OEPL2:<MAC>:<CODE>`), also as text on the NFC chip until the tag is paired.
   Once paired it checks in first; the code stays on the screen until that is answered. Then it shows "Paired!", or the image that came with the answer.
+  A restart by command waits for "Paired!"; after any other reset or an update before that, it is drawn after the next check-in.
 - **No MAC:** makes a temporary one from the flash chip's serial number, the same after every reset. Set the real one from the web page;
   the tag keeps its pairing.
 - **Images:** raw or zlib (8 KB window), two slots, so a failed transfer leaves the old image intact. 61440 bytes take 4 s, a zlib image

@@ -70,7 +70,8 @@ extern struct SetRec setRec;
 struct ImageRec {              // the image on the screen (KV_IMAGE)
     uint32_t id, size;
     uint8_t type, slot;
-    uint8_t covered;           // not 0: not on the screen (new, or an update came over it), draw it after the start. Counts the tries
+    uint8_t covered;           // not 0: not on the screen (new, or an update came over it), draw it after the start. Counts the tries.
+                               // Without an image: the "Paired!" screen
     uint8_t rsv;
 };
 extern struct ImageRec imageRec;

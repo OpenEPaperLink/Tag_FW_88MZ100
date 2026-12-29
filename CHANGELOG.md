@@ -7,6 +7,7 @@ For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_
 
 - **Pairing is reported at once:** the tag checks in before it refreshes its screen, 0.4 s after pairing instead of 30 s. An image that comes with the
   answer replaces the pairing code directly, without the "Paired!" screen
+- A restart, power loss or update right after pairing no longer leaves the used code or "Updating..." on the screen
 
 ## 010F
 

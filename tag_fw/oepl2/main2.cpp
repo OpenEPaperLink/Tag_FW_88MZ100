@@ -265,6 +265,8 @@ static uint32_t pairStep(void) {
         startRun();
         S.flags |= CI_PAIRED;
         S.showPaired = true;
+        imageRec.covered = 1;  // also after a reset or an update
+        kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
         S.pend = P_ALL;
         nfcPairText(false);
         memset(S.code, 0, sizeof(S.code));
@@ -356,6 +358,19 @@ static void redraw(const struct RefreshReq *q = 0) {
         time += S.refTime;
     }
     S.refTime = time;
+    imageRec.covered = 0;
+    kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+}
+
+// Takes the place of the pairing code, once the coordinator knows
+static void showPaired(void) {
+    if (!S.showPaired) return;
+    S.showPaired = false;
+    netRadioOff();
+    if (imageRec.id && !imageRec.covered) return;  // an image did already
+    uiInit();
+    uiShowPaired();
+    if (imageRec.id) return;
     imageRec.covered = 0;
     kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
 }
@@ -498,6 +513,7 @@ static void command(const struct Frame *f) {
             reboot();
             break;
         case 3:
+            showPaired();
             reboot();
             break;
         case 4:  // CHANNEL
@@ -526,7 +542,10 @@ static void command(const struct Frame *f) {
             for (int i = 0; i < 8; i++) all0 |= a[i], allF &= a[i];
             if (all0 && allF != 0xFF) {
                 memcpy(setRec.mac, a, 8);
-                if (kvPut(KV_SETTINGS, &setRec, sizeof(setRec))) reboot();
+                if (kvPut(KV_SETTINGS, &setRec, sizeof(setRec))) {
+                    showPaired();
+                    reboot();
+                }
             }
             break;
         case 10:  // REDRAW(icons)
@@ -620,13 +639,7 @@ static uint32_t runStep(void) {
         }
         if (S.otaPending == 2) otaApply(S.otaSize);  // does not return
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
-        else if (S.showPaired) {  // only now: the coordinator must not wait for a refresh. An image that came with the answer replaces it
-            S.showPaired = false;
-            if (!imageRec.id || imageRec.covered) {
-                uiInit();
-                uiShowPaired();
-            }
-        }
+        else showPaired();  // only now: the coordinator must not wait for a refresh
         if (!S.interval) return 0;
     } else if (++S.misses >= 3) {
         S.haveAp = false;
@@ -776,6 +789,7 @@ static void coldStart(void) {
         if (imageRec.covered && imageRec.covered <= COVERED_TRIES) {  // not for ever: drawing may be what resets it
             imageRec.covered++;
             kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+            S.showPaired = !imageRec.id;  // after the check-in
             redraw();
         }
         return;
