@@ -5,7 +5,7 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x0100   // OEPL2 firmware version
+#define FW_VERSION2 0x010C   // OEPL2 firmware version
 #endif
 #ifndef BUILD_NAME
 #define BUILD_NAME "M2_88MZ_75_BWR"
