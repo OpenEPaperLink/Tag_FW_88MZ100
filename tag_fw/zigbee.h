@@ -12,6 +12,8 @@ void radioInit();
 void radioSetChannel(uint8_t channel);
 void radioRxEnable(uint8_t channel);
 void radioRxFlush();
+extern uint16_t radioPan;
+void radioRxHook(const uint8_t *frame, int len, uint8_t rssi);
 
 struct zigbeeCalibDataStruct {
     uint32_t len;  // the always-on RAM only takes 32-bit writes

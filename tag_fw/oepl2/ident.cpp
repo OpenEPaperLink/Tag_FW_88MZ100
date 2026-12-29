@@ -1,0 +1,79 @@
+// The identify packet: what this tag is and can do (PROTOCOL.md "Identify")
+#include <string.h>
+extern "C" {
+#include "../mz100/printf.h"
+#include "net.h"
+}
+#include "../tagprofile_struct.h"
+#include "app.h"
+
+extern struct tagHardwareProfile tagProfile;
+
+#define PART 80
+static uint8_t mBlob[240];
+static uint8_t mLen;
+
+static void tlv(uint8_t type, uint8_t len, const void *v) {
+    if (mLen + 2 + len > (int)sizeof(mBlob)) return;
+    mBlob[mLen++] = type;
+    mBlob[mLen++] = len;
+    memcpy(mBlob + mLen, v, len);
+    mLen += len;
+}
+
+static void build(void) {
+    static const char ota[] = "oepl2-88mz100-" BUILD_NAME, name[] = BUILD_NAME;
+    uint8_t b[24];
+    mLen = 0;
+    tlv(0x01, 1, &tagProfile.OEPLType);
+    wr16(b, FW_VERSION2);
+    tlv(0x02, 2, b);
+    wr16(b, tagProfile.xRes);
+    wr16(b + 2, tagProfile.yRes);
+    tlv(0x03, 4, b);
+    uint8_t layout[4] = {0, 0, tagProfile.bpp, 1};  // not turned, MSB first, planes, 1 = ink
+    tlv(0x04, 4, layout);
+    static const uint8_t bwr[10] = {3, 255, 255, 255, 0, 0, 0, 255, 0, 0};
+    static const uint8_t bw[7] = {2, 255, 255, 255, 0, 0, 0};
+    if (tagProfile.bpp == 2) tlv(0x05, 10, bwr);
+    else tlv(0x05, 7, bw);
+    uint8_t formats[3] = {(uint8_t)(tagProfile.bpp == 2 ? 0x0B : 0x09), 0, 13};  // raw 1 bpp, raw 2 bpp, zlib with a window of at most 8 KB
+    tlv(0x06, 3, formats);
+    uint8_t transfer[5] = {12, 88, 60, 0, 64};  // max block shift, max part, burst, min gap, receive buffers
+    tlv(0x07, 5, transfer);
+    tlv(0x08, sizeof(ota) - 1, ota);
+    wr16(b, 1 << 4 | 1 << 5 | (S.nfcAddr ? 1 << 1 : 0));  // temperature, battery voltage, NFC
+    tlv(0x0A, 2, b);
+    tlv(0x0B, sizeof(name) - 1, name);
+    wr32(b, 0x80000);
+    tlv(0x0C, 4, b);
+}
+
+bool identSend(void) {
+    struct Frame f;
+    uint8_t body[2 + PART], have = 0, all, total;
+    build();
+    total = (mLen + PART - 1) / PART;
+    all = (1 << total) - 1;
+    netRadioOn(S.channel);
+    for (int round = 0; round < 3 && have != all; round++) {
+        uint32_t ctr = 0;
+        for (int i = 0; i < total; i++) {
+            uint8_t n = i == total - 1 ? mLen - i * PART : PART;
+            if ((have & (1 << i)) && i != total - 1) continue;  // the last part always goes: it asks for the answer
+            body[0] = i;
+            body[1] = total;
+            memcpy(body + 2, mBlob + i * PART, n);
+            ctr = netSeal(MSG_ASSOC, S.ap, S.ka, KEYID_TAG, body, 2 + n, 0);
+            netSendSealed();
+        }
+        while (netReceive(&f, 40)) {
+            if (f.type != MSG_ASSOC_ACK || !netOpen(&f, S.ka, KEYID_TAG) || f.len < 5 || rd32(f.body) != ctr) continue;
+            have = f.body[4];
+            break;
+        }
+    }
+    netRadioOff();
+    printf("ident: %d bytes, %s\n", mLen, have == all ? "acknowledged" : "NOT acknowledged");
+    return have == all;
+}

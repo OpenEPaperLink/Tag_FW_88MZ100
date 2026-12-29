@@ -20,6 +20,16 @@ uint8_t channelList[6] = {11, 15, 20, 25, 26, 27};
 
 extern uint8_t mSelfMac[8];
 
+uint16_t radioPan = 0x4447;  // the receive filter's PAN: OEPL1, OEPL2 sets its own
+
+// Called from the receive interrupt with every frame. A protocol that gets bursts can queue them here; rx_buffer holds only one.
+void __attribute__((weak)) radioRxHook(const uint8_t *frame, int len, uint8_t rssi)
+{
+    (void)frame;
+    (void)len;
+    (void)rssi;
+}
+
 
 void sub_102142(int a1)
 {
@@ -433,6 +443,7 @@ void __attribute__((interrupt)) PHY3_IRQHandler(void)
             *((uint32_t *)&rx_buffer[0] + rx_posi++) = (*(volatile unsigned int *)0x4C001004);
         new_rssi = ZIGBEE_get_RSSI();
         new_rx = 1;
+        radioRxHook((const uint8_t *)rx_buffer, rx_len, new_rssi);
     }
     ZIGBEE_something_13(-1);
     if (zigbee_rx_enabled)
@@ -536,13 +547,13 @@ void RF_init(uint8_t channel)
 void radioInit()
 {
     RF_init(11);
-    ZIGBEE_set_filter(0x4447, 0xffff, (uint32_t *)mSelfMac, 1);
+    ZIGBEE_set_filter(radioPan, 0xffff, (uint32_t *)mSelfMac, 1);
 }
 
 void radioSetChannel(uint8_t channel)
 {
     RF_init(channel);
-    ZIGBEE_set_filter(0x4447, 0xffff, (uint32_t *)mSelfMac, 1);
+    ZIGBEE_set_filter(radioPan, 0xffff, (uint32_t *)mSelfMac, 1);
 }
 
 void radioRxEnable(uint8_t state)
