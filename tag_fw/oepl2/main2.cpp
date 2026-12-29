@@ -264,6 +264,7 @@ static uint32_t pairStep(void) {
         printf("join: PAIRED, channel %d, interval %d s\n", keyRec.channel, keyRec.interval);
         startRun();
         S.flags |= CI_PAIRED;
+        S.showPaired = true;
         S.pend = P_ALL;
         nfcPairText(false);
         memset(S.code, 0, sizeof(S.code));
@@ -609,10 +610,6 @@ static uint32_t runStep(void) {
         }
         S.noAp = 0;
     }
-    if (S.flags & CI_PAIRED && !imageRec.id) {
-        uiInit();
-        uiShowPaired();
-    }
     if (S.identPending && identSend()) S.identPending = false;
     if (checkin()) {
         S.misses = 0;
@@ -623,6 +620,13 @@ static uint32_t runStep(void) {
         }
         if (S.otaPending == 2) otaApply(S.otaSize);  // does not return
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
+        else if (S.showPaired) {  // only now: the coordinator must not wait for a refresh. An image that came with the answer replaces it
+            S.showPaired = false;
+            if (!imageRec.id || imageRec.covered) {
+                uiInit();
+                uiShowPaired();
+            }
+        }
         if (!S.interval) return 0;
     } else if (++S.misses >= 3) {
         S.haveAp = false;

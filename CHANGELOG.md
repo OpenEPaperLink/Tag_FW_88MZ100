@@ -3,6 +3,11 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0110
+
+- **Pairing is reported at once:** the tag checks in before it refreshes its screen, 0.4 s after pairing instead of 30 s. An image that comes with the
+  answer replaces the pairing code directly, without the "Paired!" screen
+
 ## 010F
 
 The first release, for the Solum M2 **7.5" black/white/red** tag (`M2_88MZ_75_BWR`).

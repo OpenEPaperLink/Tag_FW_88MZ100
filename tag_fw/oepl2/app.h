@@ -5,7 +5,7 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x010F   // OEPL2 firmware version
+#define FW_VERSION2 0x0110   // OEPL2 firmware version
 #endif
 #ifndef OTA_URL  // where the coordinator looks for updates (https). Your own build: point it to your own releases
 #define OTA_URL "https://github.com/OpenEPaperLink/Tag_FW_88MZ100"
@@ -58,6 +58,7 @@ struct State {
     uint16_t nfcLen;
     bool tapped;               // the last wake was a phone; a second tap shows the diagnostics screen
     bool diagShown;
+    bool showPaired;  // paired, but the screen does not say so yet
 #ifdef VOLT_TEST
     uint16_t vtLast, vtAlt;    // supply test: idle voltage of the last cycle, up-down steps in a row
 #endif
