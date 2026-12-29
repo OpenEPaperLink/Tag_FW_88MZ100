@@ -13,7 +13,7 @@ CFLAGS := $(CPU) $(OPT) -std=gnu99 -Wall -Wno-format -Wno-array-bounds
 CXXFLAGS := $(CPU) $(OPT) -std=gnu++17 -fno-exceptions -fno-rtti -Wall -Wno-format -Wno-array-bounds
 MZ := core_cm3 mz100_ssp mz100_wdt mz100_gpio mz100_driver mz100_adc mz100_flash mz100_clock mz100_rtc mz100_pinmux mz100_pmu mz100_qspi mz100_gpt mz100_uart printf timer util gpio
 ifeq ($(MAIN),main2)
-MODULES := store net image ident ota ui2
+MODULES := store net image ident ota ui2 i2c nfc2
 MZ += mz100_sleep mz100_aon_ram
 LIBS := drawing compression epd_interface uc8159-var-m2 uc8176-var-m2 oepl_fs settings
 UZ := adler32 crc32 defl_static genlz77 tinfgzip tinflate tinfzlib

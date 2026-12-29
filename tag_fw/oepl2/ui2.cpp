@@ -150,7 +150,7 @@ static bool begin(void) {
     return true;
 }
 
-static void macText(char *out, const uint8_t *mac, bool colons) {
+void macText(char *out, const uint8_t *mac, bool colons) {
     static const char hex[] = "0123456789ABCDEF";
     for (int i = 7; i >= 0; i--) {
         *out++ = hex[mac[i] >> 4];

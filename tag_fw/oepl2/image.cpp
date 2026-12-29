@@ -167,12 +167,14 @@ bool imageFetch(const struct ImageReq *r) {
     uint32_t pendAt = 0, pendLen = 0, block;
     bool fw = r->type == DT_FW, ok = true, asked = false;
     uint64_t t0 = timerGet();
-    if (fw) max = FLASH_STAGE_SIZE - FLASH_FW_HDR;
+    bool nfc = r->type == DT_NFC;
+    if (nfc) max = 2048;
+    else if (fw) max = FLASH_STAGE_SIZE - FLASH_FW_HDR;
     else if (r->type == DT_RAW1 || r->type == DT_RAW2 || r->type == DT_ZLIB) max = planes * 2 < FLASH_IMG_SIZE - HDR ? planes * 2 : FLASH_IMG_SIZE - HDR;
     else return false;
     if (!r->size || r->size > max) return false;
     if (fw) imageKeepForOta();
-    dest = fw ? FLASH_STAGE + FLASH_FW_HDR : slotAddr(!imageRec.slot) + HDR;
+    dest = nfc ? FLASH_AUX : fw ? FLASH_STAGE + FLASH_FW_HDR : slotAddr(!imageRec.slot) + HDR;
 #ifdef XFER_BENCH  // a list of {block shift, part, burst, gap, ack}, one per transfer
     static const uint8_t bench[][5] = {XFER_BENCH};
     static unsigned bn;
@@ -245,7 +247,7 @@ bool imageFetch(const struct ImageReq *r) {
     printf("img: %s, %lu bytes (%s, type %02x) in %lu ms = %lu B/s; %lu requests, %lu waits, %lu parts, %lu dups, %lu bad blocks, %lu dropped, %lu checksum errors\n",
            ok ? "ok" : "FAILED", r->size, x.auth ? "authenticated" : "encrypted", r->type, xfer.ms, r->size * 1000 / (xfer.ms ? xfer.ms : 1),
            xfer.requests, xfer.waits, xfer.parts, xfer.dups, xfer.badBlocks, netRxDropped, netRxFcs);
-    if (!ok || fw) return ok;
+    if (!ok || fw || nfc) return ok;
     struct EepromImageHeader h;
     memset(&h, 0, sizeof(h));
     h.size = r->size;

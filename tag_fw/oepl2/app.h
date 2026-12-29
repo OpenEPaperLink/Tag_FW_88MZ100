@@ -15,6 +15,7 @@
 struct State {
     uint32_t ctr;              // next message counter
     uint32_t rc32k;            // calibration of the 32 kHz oscillator
+    uint32_t sleepAsked;       // ms, of this sleep
     uint32_t sleepLeft;        // ms left of a sleep longer than the RTC can count
     bool paired, haveAp, identPending, powerSave;
     uint8_t channel;
@@ -44,6 +45,10 @@ struct State {
     bool epdOff;
     uint8_t week;              // power-save refresh count: moves text and icons
     uint8_t nfcAddr;
+    uint8_t nfcStatus;         // of the last write, 0xFF: nothing to report
+    uint16_t nfcLen;
+    bool tapped;               // the last wake was a phone; a second tap shows the diagnostics screen
+    bool diagShown;
 };
 extern struct State S;
 extern struct KeyRec keyRec;
@@ -90,7 +95,11 @@ bool uiShowUpdating(void);
 bool uiShowDiag(void);
 bool uiDrawImage(void);
 
+void macText(char *out, const uint8_t *mac, bool colons);
 uint16_t readBattery(void);
 int8_t readTemp(void);
+enum { NFC_OK, NFC_NO_CHIP, NFC_IO, NFC_VERIFY, NFC_TOO_BIG, NFC_XFER };
 void nfcDetect(void);
-void elapsedPrint(const char *what, uint64_t since);
+void nfcReadId(uint8_t *block0);  // serial number, lock bytes, capability container with the real size
+uint8_t nfcWrite(const uint8_t *buf, uint32_t flash, uint32_t len);
+uint8_t nfcWriteText(const char *s);

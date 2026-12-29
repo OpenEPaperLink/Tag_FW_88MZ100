@@ -21,6 +21,7 @@ extern "C" {
 #include "crypto.h"
 #include "kdf.h"
 #include "net.h"
+#include "i2c.h"
 extern uint8_t WAKEUP_RF;
 extern volatile struct zigbeeCalibDataStruct zigbeeCalibData;
 }
@@ -40,7 +41,10 @@ uint8_t mSelfMac[8] __attribute__((aligned(4)));
 __attribute__((section(".aonshadow"))) struct State S;
 struct KeyRec keyRec;
 struct SetRec setRec;
-static const uint8_t kChannels[4] = {15, 20, 25, 26};
+#ifndef CHANNELS  // (tests can keep the tag on one AP)
+#define CHANNELS 15, 20, 25, 26
+#endif
+static const uint8_t kChannels[4] = {CHANNELS};
 
 #define BATT_LOW_MV 2550
 #define BATT_CRITICAL_MV 2300
@@ -63,7 +67,7 @@ static const uint8_t kChannels[4] = {15, 20, 25, 26};
 
 enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15 };
 enum { CI_BOOT = 1, CI_PAIRED = 2, CI_XFER_FAIL = 4, CI_LOW_BATT = 8, CI_OTA_APPLY = 16, CI_OTA_REJECT = 32, CI_EPD_FAULT = 64, CI_EPD_OFF = 128 };
-enum { WAKE_TIMER = 0, WAKE_RF = 1, WAKE_GPIO = 2, WAKE_BOOT = 0xFF };
+enum { WAKE_TIMER = 0, WAKE_RF = 1, WAKE_GPIO = 2, WAKE_NFC = 3, WAKE_BOOT = 0xFF };
 
 static void reboot(void) {
     printf("rebooting\n");
@@ -142,6 +146,13 @@ static void makeCode(char *code) {
     code[CODE_DATA] = luhnCheck(code, CODE_DATA);
 }
 
+static void nfcPairText(bool withCode) {  // hold a phone against the tag to get the code
+    char t[48] = "OEPL2:";
+    macText(t + 6, mSelfMac, false);
+    if (withCode) sprintf(t + 22, ":%.4s-%.4s-%.4s-%.4s", S.code, S.code + 4, S.code + 8, S.code + 12);
+    nfcWriteText(t);
+}
+
 static uint32_t powerSave(void) {
     printf("no network for too long: sleeping, refresh %d\n", S.week);
     S.powerSave = true;
@@ -193,6 +204,7 @@ static void startRun(void) {
     S.interval = keyRec.interval ? keyRec.interval : 30;
     S.sinceBatt = BATT_PERIOD;
     S.renderDone = 0xFFFFFFFF;
+    S.nfcStatus = 0xFF;
 }
 
 static uint32_t pairStep(void) {
@@ -215,6 +227,7 @@ static uint32_t pairStep(void) {
         startRun();
         S.flags |= CI_PAIRED;
         S.pend = P_ALL;
+        nfcPairText(false);
         memset(S.code, 0, sizeof(S.code));
         memset(S.kp, 0, sizeof(S.kp));
         return 0;
@@ -297,6 +310,12 @@ static void doImage(const struct Frame *f) {
     bool ok = imageFetch(&r);
     netRadioOff();
     S.interval = 0;  // report at once
+    if (r.type == DT_NFC) {
+        S.nfcLen = r.size;
+        S.nfcStatus = ok ? nfcWrite(0, FLASH_AUX, r.size) : (uint8_t)NFC_XFER;
+        if (ok) S.ackSeq = seq;  // done, however the writing went: the status tells
+        return;
+    }
     if (!ok) {
         S.flags |= CI_XFER_FAIL;
         return;
@@ -342,6 +361,11 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         p = tlv(p, 0x05, 2, t);
     }
     if (S.renderDone != 0xFFFFFFFF) p = tlv(p, 0x06, 4, &S.renderDone);
+    if (S.nfcStatus != 0xFF) {
+        t[0] = S.nfcStatus;
+        wr16(t + 1, S.nfcLen);
+        p = tlv(p, 0x07, 3, t);
+    }
     if (S.pend & P_BATT) {
         wr16(t, S.battery);
         t[2] = S.temp;
@@ -455,6 +479,7 @@ static bool checkin(void) {
         S.pend = 0;
         S.sentValid = true;
         S.renderDone = 0xFFFFFFFF;
+        S.nfcStatus = 0xFF;
         S.flags = 0;
         printf("ci: %s after %lu us, attempt %d, %d dBm\n", got == 2 ? "ack" : "reply", us, attempt + 1, f.rssi);
         if (got == 2) {
@@ -539,11 +564,37 @@ static void sleepFor(uint32_t ms) {
     uint32_t now = ms > 86400000 ? 86400000 : ms;  // the 32 kHz counter runs for at most 36 hours
     S.sleepLeft = ms - now;
     S.ctr = netCtr;
+    S.sleepAsked = now;
     printf("sleep %lu ms\n", ms);
     timerDelay(TIMER_TICKS_PER_MSEC * 5);  // let the UART finish
     sleep_with_with_wakeup(now);
     while (1) __WFI();  // an interrupt came in between: the next one, or the watchdog
 #endif
+}
+
+static uint32_t mRtcRaw, mRtcCount;
+
+// Woken by something else than the timer. `slept`: ms
+static void otherWake(uint32_t slept) {
+    printf("woken after %lu ms, field pin %d\n", slept, i2cFieldPin());
+    S.wake = WAKE_NFC;  // the only other wake source in use
+    S.pend |= P_WAKE;
+    if (S.powerSave) {  // a phone gets the tag out of the long-term sleep
+        S.powerSave = false;
+        S.sleepLeft = 0;
+        S.withoutAp = S.unpaired = 0;
+        S.noAp = S.cycles = 0;
+        if (!S.paired) {
+            S.noSignal = false;
+            uiInit();
+            uiShowPairing();
+        }
+    } else if (S.tapped && S.paired && slept > 3000 && slept < 60000) {
+        uiInit();
+        uiShowDiag();
+        S.diagShown = true;
+    }
+    S.tapped = true;
 }
 
 static bool blankMac(const uint8_t *m) {
@@ -599,6 +650,7 @@ static void coldStart(void) {
     printf("\nOEPL2 " BUILD_NAME " %04x, reset cause %lu, epoch %lu, MAC %02X%02X%02X%02X%02X%02X%02X%02X\n", FW_VERSION2, cause, netCtr >> 16,
            mSelfMac[7], mSelfMac[6], mSelfMac[5], mSelfMac[4], mSelfMac[3], mSelfMac[2], mSelfMac[1], mSelfMac[0]);
     imageInit();
+    nfcDetect();
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
         printf("paired, channel %d\n", S.channel);
@@ -612,6 +664,7 @@ static void coldStart(void) {
     deriveKp(S.code, mSelfMac, S.kp);
     S.battery = readBattery();
     S.lowBatt = S.battery < BATT_LOW_MV;
+    nfcPairText(true);
     uiInit();
     uiShowPairing();
 }
@@ -664,6 +717,8 @@ static void uiTest(void) {
 #endif
 
 int main(void) {
+    mRtcRaw = RTC->INT_RAW_REG.WORDVAL;  // did the timer run out, or did a pin wake us?
+    mRtcCount = RTC->CNT_VAL_REG.WORDVAL;
     setupWDT();  // first of all: from here on a hang ends in a reset
     boardInit();
 #ifdef UI_TEST
@@ -675,7 +730,20 @@ int main(void) {
         coldStart();
     } else {
         warmStart();
-        if (S.sleepLeft) sleepFor(S.sleepLeft);
+#ifdef WAKE_DEBUG
+        printf("wake: rtc raw %08lx count %lu\n", mRtcRaw, mRtcCount);
+#endif
+        if (!(mRtcRaw & 1 << 16) && S.sleepAsked) {
+            otherWake(mRtcCount / 32 * 1000 / 1024);
+        } else {
+            S.wake = WAKE_TIMER;
+            S.tapped = false;
+            if (S.sleepLeft) sleepFor(S.sleepLeft);
+            if (S.diagShown) {
+                S.diagShown = false;
+                redraw();
+            }
+        }
     }
     while (1) {
         WDT_RestartCounter();
