@@ -74,14 +74,16 @@ void sub_10212E()
     (*(volatile unsigned int *)0x4C010004) &= 0xFFFFFFFu;
 }
 
+// These must be volatile 32-bit accesses. Without it newer GCCs turn the copy loop in fill_rx_regs() into memmove(), and
+// newlib-nano's copies bytes: the RF 8051's code RAM then gets a damaged program and the calibration never finishes.
 int get_register(int a1)
 {
-    return *(uint32_t *)a1;
+    return *(volatile uint32_t *)a1;
 }
 
 void set_register(uint32_t result, int a2)
 {
-    *(uint32_t *)result = a2;
+    *(volatile uint32_t *)result = a2;
 }
 
 void fill_rx_regs()
@@ -177,13 +179,15 @@ void save_calib_in_ram()
 
     v0 = (*(volatile unsigned int *)0x4C01000C) + 0x4C014000;
     v1 = ((unsigned int)(uint8_t)((*(volatile unsigned int *)0x4C010008) >> 2) + 3) >> 2;
+    if (v1 > sizeof(zigbeeCalibData.data) / 4) v1 = sizeof(zigbeeCalibData.data) / 4;
+    zigbeeCalibData.len = v1;
     zigbeeCalibData.isValid = true;
     (*(volatile unsigned int *)0x4C01001C) = -5;
     (*(volatile unsigned int *)0x4C010000) |= 2u;
     while (((*(volatile unsigned int *)0x4C010008) & 0x1000000) == 0)
         ;
     for (i = 0; i < v1; ++i){
-        zigbeeCalibData.data[i] = *(uint32_t *)(v0 + 4 * i);
+        zigbeeCalibData.data[i] = *(volatile uint32_t *)(v0 + 4 * i);
     }
     (*(volatile unsigned int *)0x4C010000) &= ~2u;
     while (((*(volatile unsigned int *)0x4C010008) & 0x1000000) != 0)

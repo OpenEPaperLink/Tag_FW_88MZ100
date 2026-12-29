@@ -14,8 +14,8 @@ void radioRxEnable(uint8_t channel);
 void radioRxFlush();
 
 struct zigbeeCalibDataStruct {
-    uint16_t len;
-    bool isValid;
+    uint32_t len;  // the always-on RAM only takes 32-bit writes
+    uint32_t isValid;
     uint32_t data[30];
 };
 extern __attribute__((section(".aon"))) volatile struct zigbeeCalibDataStruct zigbeeCalibData;
