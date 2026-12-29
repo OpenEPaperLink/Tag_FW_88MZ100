@@ -30,7 +30,9 @@ extern void dump(const uint8_t *a, const uint16_t l);
 
 #define MAX_WINDOW_SIZE 8192
 #define ZLIB_CACHE_SIZE 512
+#ifndef OUT_CACHE_SIZE
 #define OUT_CACHE_SIZE 4096  // decompressed data kept per stream, for images that are drawn bottom to top
+#endif
 
 uint32_t __attribute__((always_inline)) inline HAL_flashRead(uint32_t address, uint8_t *buffer, uint32_t num){
      return FLASH_Read(FLASH_FAST_READ_QUAD_OUT, address, buffer, num);

@@ -440,7 +440,20 @@ void uc8159::interleaveColorToBuffer(uint8_t *dst, uint8_t b, uint8_t r) {
     }
 }
 
+#ifdef DEBUG_PIXEL_CRC  // checksum of the pixels sent, to compare with the intended image on a PC (zlib.crc32 over black row, red row, ...)
+static uint32_t pixelCrc(uint32_t c, const uint8_t *p, uint32_t n) {
+    while (n--) {
+        c ^= *p++;
+        for (int i = 0; i < 8; i++) c = c & 1 ? c >> 1 ^ 0xEDB88320 : c >> 1;
+    }
+    return c;
+}
+#endif
+
 void uc8159::epdWriteDisplayData() {
+#ifdef DEBUG_PIXEL_CRC
+    uint32_t crc = 0xFFFFFFFF;
+#endif
     uint16_t byteWidth = this->effectiveXRes / 8;
     uint8_t screenrow_bw[byteWidth];
     uint8_t screenrow_r[byteWidth];
@@ -465,6 +478,21 @@ void uc8159::epdWriteDisplayData() {
             memset(screenrow_r, 0, byteWidth);
         }
 
+#ifdef DEBUG_PIXEL_CRC
+        for (uint16_t i = 0; i < byteWidth; i++) screenrow_bw[i] &= ~screenrow_r[i];  // red wins, as on the panel
+        crc = pixelCrc(pixelCrc(crc, screenrow_bw, byteWidth), screenrow_r, byteWidth);
+#ifdef DEBUG_PIXEL_DUMP  // the rows themselves, run-length coded: tools/uidump.py makes a picture of them
+        for (int k = 0; k < 2; k++) {
+            const uint8_t *row = k ? screenrow_r : screenrow_bw;
+            printf("%c%03x", k ? 'r' : 'k', curY);
+            for (uint16_t i = 0, n; i < byteWidth; i += n) {
+                for (n = 1; i + n < byteWidth && row[i + n] == row[i] && n < 255; n++);
+                printf("%02x%02x", n, row[i]);
+            }
+            printf("\n");
+        }
+#endif
+#endif
         for (uint16_t curX = 0; curX < byteWidth; curX++) {
             interleaveColorToBuffer(screenrowInterleaved + (curX * 4), screenrow_bw[curX], screenrow_r[curX]);
         }
@@ -472,6 +500,9 @@ void uc8159::epdWriteDisplayData() {
     }
     GPIO_WritePinOutput(EPD_CS, GPIO_IO_HIGH);
     enableHardSPI(false);
+#ifdef DEBUG_PIXEL_CRC
+    printf("EPD: pixel crc %08lx\n", ~crc);
+#endif
     // get rid of the drawItem list
     drawItem::flushDrawItems();
 }

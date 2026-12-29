@@ -42,7 +42,7 @@ static void build(void) {
     uint8_t transfer[5] = {12, 88, 60, 0, 64};  // max block shift, max part, burst, min gap, receive buffers
     tlv(0x07, 5, transfer);
     tlv(0x08, sizeof(ota) - 1, ota);
-    wr16(b, 1 << 4 | 1 << 5 | (S.nfcAddr ? 1 << 1 : 0));  // temperature, battery voltage, NFC
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | (S.nfcAddr ? 1 << 1 : 0));  // temperature, battery voltage, REDRAW command, NFC
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);
     wr32(b, 0x80000);

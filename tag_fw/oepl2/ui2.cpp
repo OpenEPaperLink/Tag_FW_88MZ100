@@ -44,21 +44,87 @@ void uiInit(void) {
     fs->init();
 }
 
-static void icon(int x, int y, int h, const char *name) {
+// Text that has to fit: picks the largest of the three fonts that does
+class Text : public fontrender {
+   public:
+    Text(char *font) : fontrender(font) {}
+    int width(const char *s) {
+        int w = 0;
+        while (*s) w += getCharWidth(*s++);
+        return w;
+    }
+};
+
+// returns the x where the text ends
+static int put(int x, int y, uint8_t color, int maxW, char *font, const char *s) {
+    char *fonts[3] = {FONT_L, FONT_M, FONT_S};
+    static const uint8_t drop[3] = {0, 6, 16};  // smaller letters keep about the same middle
+    int i = font == FONT_L ? 0 : font == FONT_M ? 1 : 2, first = i;
+    for (;; i++) {
+        Text t(fonts[i]);
+        int w = t.width(s);
+        if (w > maxW && i < 2) continue;
+        t.epdPrintf(x, y + drop[i] - drop[first], color, rotation::ROTATE_0, "%s", s);
+        return x + w;
+    }
+}
+
+// The icons are unpacked into memory first: a compressed picture on the draw list costs two unpack streams, and an image
+// with two icons on it does not fit in RAM that way.
+struct Icon {
+    uint8_t *plane[2];  // black, red: width, height, pixels
+};
+static Icon mNoRf, mBatt;
+
+static void loadIcon(Icon *ic, const char *name) {
+    struct __attribute__((packed)) {
+        uint8_t len;
+        uint16_t w, h;
+        uint8_t bpp;
+    } hd;
+    decompress d;
+    ic->plane[0] = ic->plane[1] = 0;
+    if (!d.openFromFile((char *)name)) return;
+    d.getBlock(0, (uint8_t *)&hd, sizeof(hd));
+    uint32_t n = (hd.w + 7) / 8 * hd.h;
+    for (int p = 0; p < (hd.bpp & 15) && p < 2; p++) {
+        ic->plane[p] = (uint8_t *)malloc(4 + n);
+        if (!ic->plane[p]) return;
+        ((uint16_t *)ic->plane[p])[0] = hd.w;
+        ((uint16_t *)ic->plane[p])[1] = hd.h;
+        d.getBlock(hd.len + p * n, ic->plane[p] + 4, n);
+    }
+}
+
+// to be called before an image goes on the draw list
+static void loadIcons(void) {
+    if (S.noSignal) loadIcon(&mNoRf, "norf.bin.z");
+    if (S.lowBatt) loadIcon(&mBatt, "lowbat.bin.z");
+}
+
+static void icon(int x, int y, int h, Icon *ic) {
     drawMask(x, y, ICON_W, h, COLOR_BLACK);
     drawMask(x, y, ICON_W, h, COLOR_RED);
-    addCompressedFSImage(x, y, rotation::ROTATE_0, (char *)name);
+    for (int p = 0; p < 2; p++) {
+        if (!ic->plane[p]) continue;
+        addBufferedImage(x, y, p ? COLOR_RED : COLOR_BLACK, rotation::ROTATE_0, ic->plane[p], DRAW_NORMAL);
+        free(ic->plane[p]);
+        ic->plane[p] = 0;
+    }
 }
 
 void addOverlay() {
-    if (S.noSignal) icon(W - ICON_W - 5, 8, NORF_H, "norf.bin.z");
-    if (S.lowBatt) icon(W - ICON_W - 5, H - BATT_H - 7, BATT_H, "lowbat.bin.z");
+    if (S.noSignal) icon(W - ICON_W - 5, 8, NORF_H, &mNoRf);
+    if (S.lowBatt) icon(W - ICON_W - 5, H - BATT_H - 7, BATT_H, &mBatt);
 }
 
 // Refresh with everything on the draw list. A display that keeps failing is left alone until a new image arrives.
 static bool show(uint8_t lut) {
     uint64_t t = timerGet();
     bool ok;
+#ifdef FAST_DRAW  // tests: every refresh with the 1.6 s black and white waveform
+    lut = 2;
+#endif
     selectLUT(lut);
     drawNoWait();
     uint32_t render = (timerGet() - t) / TIMER_TICKS_PER_MSEC;
@@ -95,11 +161,12 @@ static void macText(char *out, const uint8_t *mac, bool colons) {
 }
 
 static void footer(void) {
-    char m[24];
+    char m[24], t[48];
     macText(m, mSelfMac, true);
-    fontrender fr(FONT_S);
-    fr.epdPrintf(10, H - 22, 0, rotation::ROTATE_0, "MAC %s", m);
-    fr.epdPrintf(W - 18, big ? 280 : 180, 0, rotation::ROTATE_270, "v%04X", FW_VERSION2);
+    sprintf(t, "MAC %s", m);
+    put(10, H - 22, 0, W, FONT_S, t);
+    sprintf(t, "v%04X", FW_VERSION2);
+    put(W - (S.lowBatt ? 120 : 60), H - 22, 0, W, FONT_S, t);
 }
 
 static const char *model(void) {
@@ -120,21 +187,18 @@ bool uiShowPairing(void) {
     c[n] = 0;
     for (int i = 0; i <= n; i++) up[i] = c[i] >= 'a' && c[i] <= 'z' ? c[i] - 32 : c[i];
     macText(m, mSelfMac, false);
-    fontrender fr(FONT_L);
-    fr.epdPrintf(5, 5, 0, rotation::ROTATE_0, "OpenEPaperLink");
+    loadIcons();
+    put(5, 5, 0, W, FONT_L, "OpenEPaperLink");
     if (big) {
         addCompressedFSImage(W - 365 - 20, 62, rotation::ROTATE_0, (char *)"tbird2.bin.z");
-        addQR(40, 124, 2, 6, "OEPL2:%s:%s", m, up);
-        fr.epdPrintf(20, 304, 1, rotation::ROTATE_0, "%s", c);
-        fr.setFont(FONT_M);
-        fr.epdPrintf(15, 62, 0, rotation::ROTATE_0, "%s", model());
-        fr.setFont(FONT_S);
-        fr.epdPrintf(20, 282, 0, rotation::ROTATE_0, "Pairing code: scan it, or type it in the web page");
+        put(15, 62, 0, 230, FONT_M, model());
+        addQR(40, 116, 2, 6, "OEPL2:%s:%s", m, up);
+        put(40, 280, 0, 200, FONT_S, "Scan or type to pair:");
+        put(20, 304, 1, W - 30, FONT_L, c);
     } else {
-        fr.setFont(FONT_M);
-        fr.epdPrintf(5, 56, 0, rotation::ROTATE_0, "%s", model());
+        put(5, 50, 0, W, FONT_M, model());
         addQR(130, 90, 2, 5, "OEPL2:%s:%s", m, up);
-        fr.epdPrintf(8, 232, 1, rotation::ROTATE_0, "%s", c);
+        put(8, 226, 1, W - 16, FONT_L, c);
     }
     footer();
     addOverlay();
@@ -142,19 +206,22 @@ bool uiShowPairing(void) {
 }
 
 bool uiShowPaired(void) {
-    char m[24];
+    char m[24], t[64];
     if (!begin()) return false;
-    macText(m, S.ap, true);
-    fontrender fr(FONT_L);
-    fr.epdPrintf(5, 5, 0, rotation::ROTATE_0, "Paired!");
-    fr.setFont(big ? FONT_M : FONT_S);
+    loadIcons();
+    macText(m, S.ap, false);
+    put(5, 5, 0, W, FONT_L, "Paired!");
+    char *f = big ? FONT_M : FONT_S;
     int y = big ? 75 : 64, d = big ? 40 : 26;
-    fr.epdPrintf(20, y, 1, rotation::ROTATE_0, "Waiting for an image");
+    put(20, y, 1, W - 30, f, "Waiting for an image");
     if (S.haveAp) {
-        fr.epdPrintf(20, y + d, 0, rotation::ROTATE_0, "Access point %s", m);
-        fr.epdPrintf(20, y + 2 * d, 0, rotation::ROTATE_0, "Channel %d, signal %d dBm", S.channel, S.apScore);
+        sprintf(t, "Access point %s", m);
+        put(20, y + d, 0, W - 30, f, t);
+        sprintf(t, "Channel %d, signal %d dBm", S.channel, S.apScore);
+        put(20, y + 2 * d, 0, W - 30, f, t);
     }
-    fr.epdPrintf(20, y + 3 * d, 0, rotation::ROTATE_0, "Battery %d.%02d V, %d C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
+    sprintf(t, "Battery %d.%02d V, %d C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
+    put(20, y + 3 * d, 0, W - 30, f, t);
     footer();
     addOverlay();
     return show(0);
@@ -166,7 +233,7 @@ bool uiShowUpdating(void) {
     fr.epdPrintf(5, 5, 0, rotation::ROTATE_0, "Updating...");
     if (big) {
         fr.setFont(FONT_M);
-        fr.epdPrintf(20, 75, 1, rotation::ROTATE_0, "This shouldn't take too long!");
+        fr.epdPrintf(20, 75, 0, rotation::ROTATE_0, "This shouldn't take too long!");
         addCompressedFSImage((640 - 551) / 2, 384 - 198, rotation::ROTATE_0, (char *)"jet.bin.z");
     }
     return show(2);  // black and white only: 1.6 s
@@ -175,15 +242,16 @@ bool uiShowUpdating(void) {
 // Long-term sleep: white, with the text and the icons at another place every week, so nothing burns in
 bool uiShowSleeping(void) {
     static const uint8_t px[8] = {0, 70, 100, 30, 85, 15, 55, 45}, py[8] = {0, 60, 15, 100, 85, 45, 30, 75};
-    int i = S.week & 7, bw = big ? 430 : 330, bh = big ? 150 : 120, x, y;
+    int i = S.week & 7, bw = big ? 450 : 330, bh = big ? 150 : 120, x, y;
     char m[24];
     if (!begin()) return false;
     macText(m, mSelfMac, true);
+    S.noSignal = true;
+    loadIcons();
     x = 8 + (W - bw - 16) * px[i] / 100;
     y = 8 + (H - bh - 16) * py[i] / 100;
-    S.noSignal = true;
-    icon(x, y, NORF_H, "norf.bin.z");
-    if (S.lowBatt) icon(x + ICON_W + 16, y + (NORF_H - BATT_H) / 2, BATT_H, "lowbat.bin.z");
+    icon(x, y, NORF_H, &mNoRf);
+    if (S.lowBatt) icon(x + ICON_W + 16, y + (NORF_H - BATT_H) / 2, BATT_H, &mBatt);
     fontrender fr(FONT_L);
     fr.epdPrintf(x, y + 52, 0, rotation::ROTATE_0, "Sleeping");
     fr.setFont(big ? FONT_M : FONT_S);
@@ -194,23 +262,30 @@ bool uiShowSleeping(void) {
 }
 
 bool uiShowDiag(void) {
-    char m[24], a[24];
+    char m[24], t[64];
     if (!begin()) return false;
-    macText(m, mSelfMac, true);
-    macText(a, S.ap, true);
-    fontrender fr(FONT_L);
-    fr.epdPrintf(5, 5, 0, rotation::ROTATE_0, "Diagnostics");
-    fr.setFont(big ? FONT_M : FONT_S);
-    int y = big ? 64 : 58, d = big ? 34 : 24;
-    fr.epdPrintf(10, y, 0, rotation::ROTATE_0, "%s, firmware %04X", model(), FW_VERSION2);
-    fr.epdPrintf(10, y + d, 0, rotation::ROTATE_0, "%s", m);
-    fr.epdPrintf(10, y + 2 * d, 0, rotation::ROTATE_0, "Battery %d.%02d V, %d C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
+    char *f = big ? FONT_M : FONT_S;
+    int y = big ? 70 : 58, d = big ? 38 : 26;
+    loadIcons();
+    put(5, 5, 0, W, FONT_L, "Diagnostics");
+    sprintf(t, "%s, firmware %04X", model(), FW_VERSION2);
+    put(10, y, 0, W - 20, f, t);
+    sprintf(t, "Battery %d.%02d V, %d C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
+    put(10, y + d, 0, W - 20, f, t);
     if (S.haveAp) {
-        fr.epdPrintf(10, y + 3 * d, 0, rotation::ROTATE_0, "AP %s", a);
-        fr.epdPrintf(10, y + 4 * d, 0, rotation::ROTATE_0, "Channel %d, we hear %d, it hears %d dBm", S.channel, S.rssi, S.apRssi);
+        macText(m, S.ap, false);
+        sprintf(t, "Access point %s", m);
+        put(10, y + 2 * d, 0, W - 20, f, t);
+        sprintf(t, "Channel %d, check-in every %d s", S.channel, S.interval);
+        put(10, y + 3 * d, 0, W - 20, f, t);
+        sprintf(t, "Tag hears %d, AP hears %d dBm", S.rssi, S.apRssi);
+        put(10, y + 4 * d, 0, W - 20, f, t);
     } else
-        fr.epdPrintf(10, y + 3 * d, 1, rotation::ROTATE_0, "%s", S.paired ? "No access point in range" : "Not paired");
-    fr.epdPrintf(10, y + 5 * d, 0, rotation::ROTATE_0, "Check-in every %d s, image %lu", S.interval, imageRec.id);
+        put(10, y + 2 * d, 1, W - 20, f, S.paired ? "No access point in range" : "Not paired");
+    sprintf(t, "Image %lu, %lu bytes", imageRec.id, imageRec.size);
+    put(10, y + 5 * d, 0, W - 20, f, t);
+    footer();
+    addOverlay();
     return show(2);
 }
 
@@ -240,6 +315,7 @@ static bool addZlibImage(uint32_t addr) {
 bool uiDrawImage(void) {
     uint32_t at = imageAddr();
     if (!imageRec.id || !begin()) return false;
+    loadIcons();
     if (imageRec.type == DT_ZLIB) {
         if (!addZlibImage(at + sizeof(struct EepromImageHeader))) {
             printf("ui: image %lu does not unpack\n", imageRec.id);

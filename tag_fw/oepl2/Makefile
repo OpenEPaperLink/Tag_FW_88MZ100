@@ -5,8 +5,9 @@ MAIN ?= main2
 CPU := -mcpu=cortex-m3 -mthumb --specs=nano.specs
 # panel: 75BWR (default), 75BW, 42BWR, 42BW
 PANEL ?= 75BWR
+# rows are drawn top to bottom: no need to keep unpacked data
 B := build/$(MAIN)$(if $(filter-out 75BWR,$(PANEL)),-$(PANEL))
-SCREEN_75BWR := -DBUILD_NAME='"M2_88MZ_75_BWR"' -DSCREEN_W=640 -DSCREEN_H=384 -DSCREEN_BPP=2 -DSCREEN_CTRL=0 -DSCREEN_TYPE=0x05
+SCREEN_75BWR := -DBUILD_NAME='"M2_88MZ_75_BWR"' -DSCREEN_W=640 -DSCREEN_H=384 -DSCREEN_BPP=2 -DSCREEN_CTRL=0 -DSCREEN_TYPE=0x05 -DOUT_CACHE_SIZE=512
 OPT := -O2 -g -ffunction-sections -fdata-sections -fno-strict-aliasing -MMD -MP $(SCREEN_$(PANEL)) $(EXTRA)
 CFLAGS := $(CPU) $(OPT) -std=gnu99 -Wall -Wno-format -Wno-array-bounds
 CXXFLAGS := $(CPU) $(OPT) -std=gnu++17 -fno-exceptions -fno-rtti -Wall -Wno-format -Wno-array-bounds
@@ -39,6 +40,10 @@ $(B)/qrcode.o: ../../common/QRCode/src/qrcode.c
 	@mkdir -p $(@D); $(P)gcc $(CFLAGS) -Wno-unknown-pragmas -c $< -o $@
 $(B)/%.o: ../%.c
 	@mkdir -p $(@D); $(P)gcc $(CFLAGS) -c $< -o $@
+# what goes to flash or out as an update: code, then the file system with fonts and pictures
+FS ?= ../build/fs.img
+firmware: $(B).bin
+	cat $(B).bin $(FS) > $(B)-fw.bin
 clean:
 	rm -rf build
 -include $(OBJ:.o=.d)

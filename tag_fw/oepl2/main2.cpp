@@ -29,6 +29,13 @@ extern volatile struct zigbeeCalibDataStruct zigbeeCalibData;
 #include "board.h"
 #include "flashmap.h"
 
+// OEPL1's update check looks for these two at fixed places in an image: keeps a move from OEPL1 to OEPL2 by radio possible
+extern "C" {
+extern const uint64_t mCurVersionExport, fwMagicWord;
+const uint64_t __attribute__((section(".ver"), used)) mCurVersionExport = 0x0000020000000000ull;
+const uint64_t __attribute__((section(".fwmagic"), used)) fwMagicWord = 0x14AFEEBCDC14AE5Aull;
+}
+
 uint8_t mSelfMac[8] __attribute__((aligned(4)));
 __attribute__((section(".aonshadow"))) struct State S;
 struct KeyRec keyRec;
@@ -621,8 +628,45 @@ static void warmStart(void) {
     netCtr = S.ctr;
 }
 
+#ifdef UI_TEST  // every screen once, with made-up values
+static void uiTest(void) {
+    loadValidateAonRam();
+    memset((void *)(0x128000 - AONSHADOW_SIZE), 0, AONSHADOW_SIZE);
+    memset(&S, 0, sizeof(S));
+    setupRTC(0);
+    setupGPIO();
+    timerInit();
+    setupWDT();
+    aesInit();
+    kvInit();
+    loadIdentity();
+    imageInit();
+    memcpy(S.code, "mwmwgwkmwmwmwqmw", 16);  // the widest letters
+    S.battery = 2998;
+    S.temp = 21;
+    uiInit();
+    uiShowPairing();
+    S.haveAp = S.paired = true;
+    S.channel = 25;
+    S.interval = 1800;
+    S.apScore = S.rssi = S.apRssi = -101;
+    memset(S.ap, 0xD8, 8);
+    uiShowPaired();
+    uiShowDiag();
+    uiShowUpdating();
+    S.noSignal = S.lowBatt = true;
+    uiDrawImage();
+    for (S.week = 0; S.week < 8; S.week++) uiShowSleeping();
+    printf("UITEST done\n");
+    while (1) WDT_RestartCounter();
+}
+#endif
+
 int main(void) {
     boardInit();
+#ifdef UI_TEST
+    uiTest();
+#endif
     setupCLKCalib();
     if (!loadValidateAonRam()) {
         clearAonRam();
