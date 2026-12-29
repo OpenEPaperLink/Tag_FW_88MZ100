@@ -192,6 +192,8 @@ static void nfcPairText(bool withCode) {  // hold a phone against the tag to get
     nfcWriteText(t);
 }
 
+static void setCovered(uint8_t n);
+
 static uint32_t powerSave(void) {
     printf("no network for too long: sleeping, refresh %d\n", S.week);
     S.powerSave = true;
@@ -199,6 +201,7 @@ static uint32_t powerSave(void) {
     S.epdOff = false;  // one try every week, even after earlier trouble
     uiInit();
     uiShowSleeping();
+    setCovered(1);
     S.week++;
     return PS_PERIOD_MS;
 }
@@ -264,7 +267,7 @@ static uint32_t pairStep(void) {
         printf("join: PAIRED, channel %d, interval %d s\n", keyRec.channel, keyRec.interval);
         startRun();
         S.flags |= CI_PAIRED;
-        S.showPaired = true;
+        S.due = DUE_PAIRED;
         imageRec.covered = 1;  // also after a reset or an update
         kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
         S.pend = P_ALL;
@@ -348,6 +351,7 @@ static struct RefreshReq refreshReq(const uint8_t *p, int len) {
 static void redraw(const struct RefreshReq *q = 0) {
     uint16_t time = 0;
     if (!imageRec.id) return;
+    S.due = 0;
     if (!imageRec.covered) {  // half a drawing is no picture either
         imageRec.covered = 1;
         kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
@@ -358,21 +362,38 @@ static void redraw(const struct RefreshReq *q = 0) {
         time += S.refTime;
     }
     S.refTime = time;
-    imageRec.covered = 0;
+    imageRec.covered = S.noSignal || S.lowBatt;  // a restart takes the icons away
     kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
 }
 
-// Takes the place of the pairing code, once the coordinator knows
+// The image on the screen got another screen or an icon over it: a restart has to draw it again
+static void setCovered(uint8_t n) {
+    if (imageRec.covered == n) return;
+    imageRec.covered = n;
+    kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+}
+
+// "Paired!" takes the place of the pairing code or another screen, once the coordinator knows
 static void showPaired(void) {
-    if (!S.showPaired) return;
-    S.showPaired = false;
+    if (S.due != DUE_PAIRED) return;
+    S.due = 0;
     netRadioOff();
     if (imageRec.id && !imageRec.covered) return;  // an image did already
     uiInit();
     uiShowPaired();
-    if (imageRec.id) return;
-    imageRec.covered = 0;
-    kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
+    if (!imageRec.id) setCovered(0);
+}
+
+// After an answered check-in: what the screen should show
+static void drawDue(void) {
+    if (!S.due) return;
+    if (imageRec.covered > COVERED_TRIES) {  // not for ever: drawing may be what resets it
+        S.due = 0;
+        return;
+    }
+    if (imageRec.covered) setCovered(imageRec.covered + 1);
+    if (S.due == DUE_IMAGE) redraw();
+    else showPaired();
 }
 
 static void lostAp(void) {
@@ -639,7 +660,7 @@ static uint32_t runStep(void) {
         }
         if (S.otaPending == 2) otaApply(S.otaSize);  // does not return
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
-        else showPaired();  // only now: the coordinator must not wait for a refresh
+        else drawDue();  // only now: the coordinator must not wait for a refresh
         if (!S.interval) return 0;
     } else if (++S.misses >= 3) {
         S.haveAp = false;
@@ -690,11 +711,12 @@ static void otherWake(uint32_t slept) {
             S.noSignal = false;
             uiInit();
             uiShowPairing();
-        }
+        } else S.due = imageRec.id ? DUE_IMAGE : DUE_PAIRED;
     } else if (S.tapped && S.paired && slept > 3000 && slept < 60000) {
         uiInit();
         uiShowDiag();
         S.diagShown = true;
+        setCovered(1);
     }
     S.tapped = true;
 }
@@ -786,12 +808,7 @@ static void coldStart(void) {
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
         printf("paired, channel %d\n", S.channel);
-        if (imageRec.covered && imageRec.covered <= COVERED_TRIES) {  // not for ever: drawing may be what resets it
-            imageRec.covered++;
-            kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
-            S.showPaired = !imageRec.id;  // after the check-in
-            redraw();
-        }
+        if (imageRec.covered) S.due = imageRec.id ? DUE_IMAGE : DUE_PAIRED;  // after the check-in
         return;
     }
     if (imageRec.id) {  // from before it was unpaired: the pairing code takes its place on the screen
@@ -1103,6 +1120,7 @@ int main(void) {
             if (S.sleepLeft) sleepFor(S.sleepLeft);
             if (S.diagShown) {
                 S.diagShown = false;
+                S.due = DUE_PAIRED;  // without an image
                 redraw();
             }
         }

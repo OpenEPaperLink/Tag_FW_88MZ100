@@ -28,7 +28,8 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
   settings and the pairing survive that. A forced update also installs another build with the same version number.
 - **Refresh modes:** five, chosen by the coordinator per image; the tag forces a full refresh once every so many. See `refresh.md`.
 - **After an update** the new firmware draws the image again over "Updating...".
-- **A reset in the middle of a drawing:** the image is drawn again after the start, at most three times in a row.
+- **A restart never leaves an old screen:** after a reset in the middle of a drawing, or with "Sleeping", the diagnostics or a no-signal or battery icon on the
+  screen, the image (or "Paired!" without one) is drawn again after the first answered check-in. At most three tries in a row.
 - **No access point:** icon after 30 minutes. After a week (unpaired: a day) the tag stops searching and shows "Sleeping", refreshed every week
   in one of eight places. A reset ends it, and so should a phone.
 - **NFC:** writes content from the web page. A phone should wake the tag for a check-in at once; a second tap within a minute shows

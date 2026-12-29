@@ -3,6 +3,12 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0111
+
+- After a restart, "Sleeping", the diagnostics screen and the no-signal and battery icons no longer stay on the screen: once the tag is online again it draws
+  its image, or "Paired!" without one
+- Such a redraw comes after the first check-in, so the coordinator hears of the restart at once
+
 ## 0110
 
 - **Pairing is reported at once:** the tag checks in before it refreshes its screen, 0.4 s after pairing instead of 30 s. An image that comes with the

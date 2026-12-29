@@ -5,7 +5,7 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x0110   // OEPL2 firmware version
+#define FW_VERSION2 0x0111   // OEPL2 firmware version
 #endif
 #ifndef OTA_URL  // where the coordinator looks for updates (https). Your own build: point it to your own releases
 #define OTA_URL "https://github.com/OpenEPaperLink/Tag_FW_88MZ100"
@@ -58,7 +58,7 @@ struct State {
     uint16_t nfcLen;
     bool tapped;               // the last wake was a phone; a second tap shows the diagnostics screen
     bool diagShown;
-    bool showPaired;  // paired, but the screen does not say so yet
+    uint8_t due;               // DUE_*: to be drawn after the next answered check-in
 #ifdef VOLT_TEST
     uint16_t vtLast, vtAlt;    // supply test: idle voltage of the last cycle, up-down steps in a row
 #endif
@@ -67,10 +67,11 @@ extern struct State S;
 extern struct KeyRec keyRec;
 extern struct SetRec setRec;
 
+enum { DUE_IMAGE = 1, DUE_PAIRED };
 struct ImageRec {              // the image on the screen (KV_IMAGE)
     uint32_t id, size;
     uint8_t type, slot;
-    uint8_t covered;           // not 0: not on the screen (new, or an update came over it), draw it after the start. Counts the tries.
+    uint8_t covered;           // not 0: not on the screen as it is (new, or another screen or an icon over it), draw it after the start. Counts the tries.
                                // Without an image: the "Paired!" screen
     uint8_t rsv;
 };
