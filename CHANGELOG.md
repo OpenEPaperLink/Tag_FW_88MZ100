@@ -1,0 +1,21 @@
+# Changelog
+
+The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
+For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
+
+## 010E
+
+The first release, for the Solum M2 **7.5" black/white/red** tag (`M2_88MZ_75_BWR`).
+
+- Pairing with a code on the screen, authenticated and encrypted messages, several access points, updates over the air
+- Images in raw 1/2 bpp and zlib, NFC content, a redraw with status icons
+- Five refresh modes chosen by the coordinator: a black and white image in 3.9 s instead of 30 s. The tag forces a full refresh now and then
+- Battery voltage at rest and under load; no updates below 2.2 V, switched off below 2.0 V
+- Works with panels that need two resets to wake from a longer deep sleep
+
+**Not tested yet:** a real battery, waking the tag with a phone, refreshing at anything but room temperature. The 7.5" black/white and the 4.2" tags are not in this
+release: their firmware builds, but has never run on a tag.
+
+**Installing:** a tag with OEPL1 needs this firmware over its serial port once, see
+[tools/README.md](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/blob/main/tools/README.md). **Make a full dump of its flash first.** After
+that, updates go over the air.
