@@ -3,6 +3,16 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0114 (in development)
+
+- **Transfers through an EFR32MG21 AP work:** they failed at the first block. The tag asked for MAC-level ACKs on the parts, the AP missed
+  most of them and sent every part three times, and while the radio answered those repeats by itself the AES engine stalled: the block MAC
+  came out different at every try. Now an AES run that times out is done again, the tag no longer asks for ACKs on parts (a lost part
+  costs a new request; the ACKs were slower on a good link too), and repeated parts keep the tag listening instead of asking again
+- **Signal strength reads right:** the radio's RSSI was about 15 dB low (the APs measure the tag 15 dB stronger than the tag measures
+  them, with both at +10 dBm). This also made the tag ask for ACKs on links that were good
+- The watchdog is fed while a long burst of parts keeps coming
+
 ## 0113
 
 - **New board: the Solum M2 4.2" black/white/red tag** (`M2_88MZ_42_BWR`, its own file in this release). The panel's own waveform from the

@@ -13,6 +13,9 @@
 #define HDR 21       // MAC header of a frame with two long addresses
 #define SEC_HDR 26   // + type + counter: what the MIC covers besides the body
 #define QUEUE 64     // a power of two
+// The radio's RSSI reads about 15 dB below the true level: every 88MZ tag on every AP (C6, MG21), at the same +10 dBm on both
+// ends, while the APs agree within 3 dB with ZBS243 and nRF52811 tags (30 Dec 2026: -58 here vs -42 at the AP, -90 vs -76)
+#define RSSI_OFFSET 15
 
 extern uint8_t Zigbee_tx_buffer(uint8_t *tx_buffer, int len);
 extern void Zigbee_RX_disable(void);
@@ -165,7 +168,8 @@ bool netNext(struct Frame *f) {
     uint32_t t = mTail % QUEUE;
     if (mTail == mHead) return false;
     f->rawLen = mQ[t].len;
-    f->rssi = -(int8_t)(mQ[t].rssi & 0x7F);
+    int r = RSSI_OFFSET - (mQ[t].rssi & 0x7F);
+    f->rssi = r > 0 ? 0 : r;
     memcpy(f->raw, mQ[t].data, f->rawLen);
     mTail++;
     memcpy(f->src, f->raw + 13, 8);

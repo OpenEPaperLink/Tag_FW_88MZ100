@@ -8,6 +8,7 @@ extern "C" {
 #include "crypto.h"
 #include "kdf.h"
 #include "net.h"
+extern uint32_t aesStalls;
 }
 #include "../tagprofile_struct.h"
 #include "../../common/eeprom_struct.h"
@@ -17,7 +18,6 @@ extern "C" {
 extern struct tagHardwareProfile tagProfile;
 
 struct ImageRec imageRec;
-#define STRONG_DBM -75
 struct XferStats xfer;
 uint8_t xferShift, xferGapQ, xferBurst, xferPart, xferAck = 1;
 
@@ -92,8 +92,8 @@ static void request(struct Xfer *x) {
     netSendSealed();
 }
 
-// one received frame; true when it brought a part we wanted
-static bool take(struct Xfer *x, struct Frame *f) {
+// one received frame: 2 when it brought a part we wanted, 1 for a part of this block we have already (the AP is still sending), 0 else
+static int take(struct Xfer *x, struct Frame *f) {
     const uint8_t *data;
     uint32_t n, len, part;
     if (memcmp(f->src, S.ap, 8)) return false;
@@ -120,14 +120,14 @@ static bool take(struct Xfer *x, struct Frame *f) {
     xfer.parts++;
     if (part >= 64 || !(x->want >> part & 1)) {
         xfer.dups++;
-        return false;
+        return 1;
     }
     len = x->len - part * x->part;
     if (len > x->part) len = x->part;
     if (n != len) return false;
     memcpy(x->buf + part * x->part, data, len);
     x->want &= ~(1ull << part);
-    return true;
+    return 2;
 }
 
 static void collect(struct Xfer *x) {
@@ -136,9 +136,13 @@ static void collect(struct Xfer *x) {
     uint32_t win = 40, waits = 0;
     while (x->want && timerGet() - last < (uint64_t)win * TIMER_TICKS_PER_MSEC && timerGet() - start < 4000ull * TIMER_TICKS_PER_MSEC) {
         if (!netNext(&f)) continue;
-        if (take(x, &f)) {
+        int got = take(x, &f);
+        if (got) {
+            // Parts are coming: this much silence means the burst is over. Repeats count too: an AP that retries parts whose ACK it
+            // missed is still busy with this burst and would not hear a new request (MG21, 30 Dec 2026: 12 requests in 0.65 s, all lost)
             last = timerGet();
-            win = 25;  // parts are coming: this much silence means the burst is over
+            win = 25;
+            WDT_RestartCounter();  // a burst with many repeats can outlast the 2.1 s watchdog
         } else if (x->waitMs && waits < 8) {
             last = timerGet();  // the AP is fetching the block
             win = x->waitMs;
@@ -175,8 +179,10 @@ bool imageFetch(const struct ImageReq *r) {
     if (!r->size || r->size > max) return false;
     if (fw) imageKeepForOta();
     dest = nfc ? FLASH_AUX : fw ? FLASH_STAGE + FLASH_FW_HDR : slotAddr(!imageRec.slot) + HDR;
-    // Measured with 61440 bytes: 3.9 s without ACKs, 4.3 s with. A lost part costs a new request, so only on a good link
-    xferAck = S.rssi < STRONG_DBM;
+    // Parts without MAC-level ACKs. Measured with 61440 bytes: 3.9 s without, 4.3 s with; a lost part only costs a new request.
+    // With them, an MG21 AP missed most of our ACKs and sent every part three times, and the radio answering them stalled the AES
+    // engine (30 Dec 2026, see crypto.c). Before 0114 they were asked for below -75 dBm, which with the RSSI then 15 dB low was often
+    xferAck = 0;
 #ifdef XFER_BENCH  // a list of {block shift, part, burst, gap, ack}, one per transfer
     static const uint8_t bench[][5] = {XFER_BENCH};
     static unsigned bn;
@@ -246,9 +252,9 @@ bool imageFetch(const struct ImageReq *r) {
     free(bufs);
     xfer.ms = (timerGet() - t0) / TIMER_TICKS_PER_MSEC;
     xfer.bytes = r->size;
-    printf("img: %s, %lu bytes (%s, type %02x) in %lu ms = %lu B/s; %lu requests, %lu waits, %lu parts, %lu dups, %lu bad blocks, %lu dropped, %lu checksum errors\n",
+    printf("img: %s, %lu bytes (%s, type %02x) in %lu ms = %lu B/s; %lu requests, %lu waits, %lu parts, %lu dups, %lu bad blocks, %lu dropped, %lu checksum errors, %lu AES stalls\n",
            ok ? "ok" : "FAILED", r->size, x.auth ? "authenticated" : "encrypted", r->type, xfer.ms, r->size * 1000 / (xfer.ms ? xfer.ms : 1),
-           xfer.requests, xfer.waits, xfer.parts, xfer.dups, xfer.badBlocks, netRxDropped, netRxFcs);
+           xfer.requests, xfer.waits, xfer.parts, xfer.dups, xfer.badBlocks, netRxDropped, netRxFcs, aesStalls);
     if (!ok || fw || nfc) return ok;
     struct EepromImageHeader h;
     memset(&h, 0, sizeof(h));

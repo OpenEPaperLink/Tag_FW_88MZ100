@@ -25,6 +25,7 @@
 #define C_CCM (5u << 16)
 #define MAX_STREAM 272
 
+uint32_t aesStalls;  // runs that timed out and were done again
 static uint32_t rd(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
 void aesInit(void) { CLK_ModuleClkEnable(CLK_AES_CRC); }
@@ -58,6 +59,11 @@ static uint32_t run(uint32_t ctrl, const uint8_t *key, uint32_t alen, uint32_t m
     return STATUS;
 }
 
+// The engine sometimes stalls: on 30 Dec 2026, with an MG21 AP sending parts that asked for an ACK (the radio answers them by itself),
+// 3 to 5 runs per 4 KB block MAC timed out, so the MAC came out different at every try and the block was never accepted, and some of our
+// frames went out with a bad MIC. A run that times out is done again from the start
+#define RETRIES 4
+
 static void reset(void) {
     CTRL2 = 1;
     CTRL2 = 0;
@@ -67,8 +73,10 @@ static void reset(void) {
 void aesBlock(const uint8_t *key, uint8_t *block) {
     uint8_t in[16];
     memcpy(in, block, 16);
-    reset();
-    run(C_OUT_MSG, key, 0, 16, in, 16, block, 16);
+    for (int t = 0; t < RETRIES; t++, aesStalls++) {
+        reset();
+        if (run(C_OUT_MSG, key, 0, 16, in, 16, block, 16)) break;
+    }
 }
 
 static void setNonce(const uint8_t *nonce) {
@@ -89,9 +97,11 @@ void ccmEncrypt(const uint8_t *key, const uint8_t *nonce, const uint8_t *aad, ui
     uint8_t s[MAX_STREAM], r[MAX_STREAM];
     memcpy(s, aad, alen);
     memcpy(s + alen, data, dlen);
-    reset();
-    setNonce(nonce);
-    run(C_OUT_MSG | C_CCM | C_MIC8, key, alen, dlen, s, alen + dlen, r, alen + dlen);
+    for (int t = 0; t < RETRIES; t++, aesStalls++) {
+        reset();
+        setNonce(nonce);
+        if (run(C_OUT_MSG | C_CCM | C_MIC8, key, alen, dlen, s, alen + dlen, r, alen + dlen)) break;
+    }
     memcpy(out, r + alen, dlen);
     getMic(out + dlen);
 }
@@ -101,9 +111,11 @@ bool ccmDecrypt(const uint8_t *key, const uint8_t *nonce, const uint8_t *aad, ui
     uint32_t st;
     memcpy(s, aad, alen);
     memcpy(s + alen, in, dlen + CCM_MIC_LEN);
-    reset();
-    setNonce(nonce);
-    st = run(C_OUT_MSG | C_CCM | C_MIC8 | C_DECRYPT, key, alen, dlen, s, alen + dlen + CCM_MIC_LEN, r, alen + dlen);
+    for (int t = 0; t < RETRIES; t++, aesStalls++) {
+        reset();
+        setNonce(nonce);
+        if ((st = run(C_OUT_MSG | C_CCM | C_MIC8 | C_DECRYPT, key, alen, dlen, s, alen + dlen + CCM_MIC_LEN, r, alen + dlen))) break;
+    }
     if (!(st & ST_DONE) || ST_ERR(st)) {
         memset(out, 0, dlen);
         return false;
