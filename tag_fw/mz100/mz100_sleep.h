@@ -13,3 +13,4 @@
 void Something_RTC1(int a1);
 void Something_RTC2(unsigned int result, int a2);
 void sleep_with_with_wakeup(uint32_t sleep_time_ms);
+void sleep_forever(void);

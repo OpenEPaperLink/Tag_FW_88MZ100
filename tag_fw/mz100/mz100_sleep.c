@@ -123,3 +123,29 @@ void sleep_with_with_wakeup(uint32_t sleep_time_ms)
   Set_Wakeup_pin_nfc();
   __WFI();
 }
+
+// Storage mode: PM4 with no wake source at all (no RTC, no pins). Only a reset or a power cut ends it, and the always-on RAM is not
+// saved, so whatever comes next is a cold start
+void sleep_forever(void)
+{
+  AON_level_VDD(7);
+  AON_level_VAA(0);
+  PAD_Power_Down(1, 0);
+  PAD_Power_Down(2, 0);
+  init_GPIO_sleep();
+  PMU_SetSleepMode(PMU_PM4);
+  RTC_Stop();
+  RTC_IntMask(RTC_INT_CNT_UPP, MASK);
+  RTC_IntClr(RTC_INT_CNT_UPP);
+  NVIC_DisableIRQ(RTC_IRQn);
+  NVIC_ClearPendingIRQ(RTC_IRQn);
+  for (int pin = PMU_GPIO1_INT; pin <= PMU_GPIO31_INT; pin++)
+  {
+    PMU_ConfigWakeupPin((PMU_WakeupPinSrc_Type)pin, PMU_WAKEUP_DISABLE);
+    PMU_ClearWakeupExtpin((PMU_WakeupPinSrc_Type)pin);
+  }
+  NVIC_DisableIRQ(ExtPin5_IRQn);
+  NVIC_DisableIRQ(ExtPin7_IRQn);
+  PMU->CLK_SRC.BF.MAIN_CLK_SOURCE = 1;
+  while (1) __WFI();
+}

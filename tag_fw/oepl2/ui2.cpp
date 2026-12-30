@@ -304,6 +304,18 @@ bool uiShowSleeping(void) {
     return show(0);
 }
 
+// Nothing drawn: paper colour on every plane. The full-refresh mode with the most time
+bool uiShowBlank(void) {
+    uint8_t n, mode = FULL;
+    uint16_t t = 0;
+    const struct refreshMode *m = epdRefreshModes(&n);
+    for (uint8_t i = 0; i < n; i++)
+        if (m[i].caps & RM_CLEARS && m[i].time > t) t = m[i].time, mode = m[i].id;
+    if (!begin()) return false;
+    S.noSignal = S.lowBatt = false;  // no icons
+    return show(mode);
+}
+
 #ifdef VOLT_TEST
 bool uiShowVolt(const char *s, uint8_t lut) {  // black and red areas, to judge the colours by
     if (!begin()) return false;

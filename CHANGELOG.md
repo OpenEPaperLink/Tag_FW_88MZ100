@@ -3,6 +3,11 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0113 (in development)
+
+- **Storage mode** (STORAGE command, feature bit 9): the tag confirms, forgets its pairing and its image, draws the screen white twice with
+  its longest full refresh and then sleeps with no wake source at all until the power is removed. After that it starts unpaired, with a new code
+
 ## 0112
 
 - **New: the Solum M2 4.2" black/white/red tag** (`M2_88MZ_42_BWR`). Its panel's own waveform is drawn at 100 Hz instead of 150 Hz: black is

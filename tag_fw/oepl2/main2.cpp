@@ -526,6 +526,7 @@ static void command(const struct Frame *f) {
     const uint8_t *a = f->body + 11;
     if (S.supply == SUPPLY_EMPTY) return;            // that was the last check-in: the command waits for a new battery
     if (cmd != 1 && seq && seq == S.ackSeq) return;  // carried out already
+    if (S.storage) return;                           // going into storage: nothing else any more
     if (!cmd) return;
     if (cmd == 1) {
         if (n >= 21) doImage(f);
@@ -588,6 +589,9 @@ static void command(const struct Frame *f) {
         case 11:  // MEASURE: the check-in after this one has the values
             S.sinceBatt = BATT_PERIOD;
             break;
+        case 13:  // STORAGE: carried out after this check-in (storageMode())
+            S.storage = true;
+            break;
     }
     S.ackSeq = seq;
     S.soon = cmd == 11 ? 1 : 5;
@@ -640,6 +644,38 @@ static bool checkin(void) {
     return false;
 }
 
+// STORAGE (OEPL2_Protocol spec/06, "Storage mode"): confirm, forget the pairing, two white full refreshes, then sleep until the power goes
+static void storageMode(void) {
+    printf("storage: confirming command %u\n", S.ackSeq);
+    // The check-in carries ackSeq = the command. The AP's ACK is enough: the coordinator answers a plain check-in with no REPLY, and once it
+    // has the acknowledgement it drops the key at the APs, so a second check-in gets no answer at all (seen on the 4.2", 2026-12-30)
+    for (int i = 0; i < 3; i++) {
+        WDT_RestartCounter();
+        if (checkin()) break;
+        printf("storage: no answer (%d)\n", i + 1);
+        for (int k = 0; k < 10; k++) {  // 1 s; the watchdog is 2.1 s
+            WDT_RestartCounter();
+            timerDelay(TIMER_TICKS_PER_MSEC * 100);
+        }
+    }
+    netRadioOff();
+    kvPut(KV_KEY, 0, 0);    // the message counters' epoch store stays: a new key starts a new epoch anyway
+    kvPut(KV_CODE, 0, 0);   // a new pairing code at the next power-on
+    kvPut(KV_IMAGE, 0, 0);
+    memset(&imageRec, 0, sizeof(imageRec));
+    S.paired = false;
+    S.noSignal = S.lowBatt = false;
+    printf("storage: pairing forgotten, blanking the screen\n");
+    for (int i = 0; i < 2; i++) {
+        WDT_RestartCounter();
+        uiInit();
+        uiShowBlank();
+    }
+    printf("storage: sleeping until the power is removed\n");
+    timerDelay(TIMER_TICKS_PER_MSEC * 5);  // let the UART finish
+    sleep_forever();
+}
+
 static uint32_t runStep(void) {
     if (!S.haveAp || S.sinceScan >= SCAN_PERIOD) {
         S.haveAp = scan() || S.haveAp;
@@ -663,6 +699,7 @@ static uint32_t runStep(void) {
             S.noSignal = false;
             redraw();
         }
+        if (S.storage) storageMode();                // does not return
         if (S.otaPending == 2) otaApply(S.otaSize);  // does not return
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
         else drawDue();  // only now: the coordinator must not wait for a refresh

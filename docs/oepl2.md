@@ -26,6 +26,8 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
 - **Updates over the air:** received into a staging area, checked for size, start address and panel type, then copied over the old firmware.
   A power cut during that last copy (2 s, the screen says "Updating...") leaves no valid firmware: flash it again over the serial port. The
   settings and the pairing survive that. A forced update also installs another build with the same version number.
+- **Storage mode** (STORAGE): confirms with a check-in (the AP's ACK is enough), forgets key, pairing code and image, two white full
+  refreshes with the longest clearing mode, then PM4 with no RTC and no wake pins: only a power cut (or a reset) ends it, and that is a cold start.
 - **Refresh modes:** five, chosen by the coordinator per image; the tag forces a full refresh once every so many. See `refresh.md`.
 - **After an update** the new firmware draws the image again over "Updating...".
 - **A restart never leaves an old screen:** after a reset in the middle of a drawing, or with "Sleeping", the diagnostics or a no-signal or battery icon on the
