@@ -7,6 +7,8 @@ For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_
 
 - **Storage mode** (STORAGE command, feature bit 9): the tag confirms, forgets its pairing and its image, draws the screen white twice with
   its longest full refresh and then sleeps with no wake source at all until the power is removed. After that it starts unpaired, with a new code
+- Identify loop fixed: an ASSOC_ACK that echoes any part of the identify counts and the masks add up, so a lost first part no longer makes
+  the tag identify again at every check-in. After an ACK only the missing parts are sent again
 
 ## 0112
 
