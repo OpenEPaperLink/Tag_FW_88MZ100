@@ -78,7 +78,7 @@ static void build(void) {
 // (the AP answers after the last part, or when a part completes its set). Any ASSOC_ACK echoing a counter of this identify counts, and
 // the masks add up. The AP keeps a set it could not complete: when the first part was lost, the next round's first part completes that
 // old set and is acknowledged with its own counter, while the last part, sent with it, starts a new set the AP reports as incomplete.
-// Taking only the echo of the last part (fw <= 0113-dev) never saw that acknowledgement: the identify loop (ZBS243 fw 0021, oepl2net f975b18)
+// Taking only the echo of the last part (fw <= 0111) never saw that acknowledgement: the identify loop (ZBS243 fw 0021, oepl2net f975b18)
 bool identSend(void) {
     struct Frame f;
     uint8_t body[2 + PART], have = 0, all, total;
