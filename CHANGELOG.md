@@ -3,19 +3,19 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
-## 0113 (in development)
+## 0113
 
+- **New board: the Solum M2 4.2" black/white/red tag** (`M2_88MZ_42_BWR`, its own file in this release). The panel's own waveform from the
+  display controller is drawn at 100 Hz instead of 150 Hz: black is black, red is red, and thin lines and small text keep their ink, where the
+  original firmware's picture looks pale and blurry. One refresh mode, 17 s at room temperature (`docs/refresh42.md`)
 - **Storage mode** (STORAGE command, feature bit 9): the tag confirms, forgets its pairing and its image, draws the screen white twice with
   its longest full refresh and then sleeps with no wake source at all until the power is removed. After that it starts unpaired, with a new code
-- Identify loop fixed: an ASSOC_ACK that echoes any part of the identify counts and the masks add up, so a lost first part no longer makes
-  the tag identify again at every check-in. After an ACK only the missing parts are sent again
+- **Temperature:** the SoC's reading is signed now; below the sensor's offset it used to read 0 C. The 4.2" reports its display controller's
+  sensor instead, because the SoC's reads far off on that board
+- **Identify loop fixed:** an acknowledgement that echoes any part of the identify counts and the masks add up, so a lost first part no longer
+  makes the tag identify again at every check-in. After an acknowledgement only the missing parts are sent again
 
-## 0112
-
-- **New: the Solum M2 4.2" black/white/red tag** (`M2_88MZ_42_BWR`). Its panel's own waveform is drawn at 100 Hz instead of 150 Hz: black is
-  black, red is red, and thin lines and small text keep their ink, where the original firmware's picture looks pale and blurry. One refresh mode, 17 s
-- The temperature no longer reads 0 C below the sensor's offset: the SoC's reading is signed now. The 4.2" reports its display controller's sensor,
-  because the SoC's reads far off on that board
+Version 0112 was never released: its changes are part of 0113.
 
 ## 0111
 
