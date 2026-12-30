@@ -10,7 +10,7 @@ Speaks the OEPL2 protocol (version 2): authenticated and encrypted, with a pairi
 `EXTRA="-DFW_VERSION2=0x0107"` sets the version. The access point only sends an update with another version number than the tag's own.
 The file system with fonts and pictures comes from `tag_fw/build/fs.img` (made with `tag_fw/mkfsOEPL`).
 
-Only **75BWR has run on a tag**. The others build; for the 4.2" the screen layouts were checked, the display driver was not.
+**75BWR and 42BWR have run on a tag.** 42BWR: pairing, images and redraw tested (the display waveform: `refresh42.md`). 75BW and 42BW build only.
 
 ## Flash layout
 See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel type and never written, so going back to OEPL1 keeps them.

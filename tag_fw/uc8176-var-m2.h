@@ -6,6 +6,8 @@
 
 #include "epd_interface.h"
 
+const struct refreshMode *uc8176RefreshModes(uint8_t *count);
+
 class uc8176 : public epdInterface {
    public:
     ~uc8176();
@@ -20,4 +22,8 @@ class uc8176 : public epdInterface {
     uint8_t drawLut;
     void epdWriteDisplayData();
     void epdReset();
+    bool loadOtpBlock(uint8_t *b, int8_t temp);
+    bool regLut = false;
+    uint8_t otpRange = 0;
+    int8_t epdTemp = 0;
 };

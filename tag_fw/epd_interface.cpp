@@ -62,6 +62,7 @@ void epdSleepOnly() {
 const struct refreshMode *epdRefreshModes(uint8_t *count) {
     static const struct refreshMode full = {0, RM_CLEARS | RM_FLASHES, 7, 300, 0, 0, 50};
     if (tagProfile.controllerType == 0 && tagProfile.bpp == 2) return uc8159RefreshModes(count);
+    if (tagProfile.controllerType == 1) return uc8176RefreshModes(count);
     *count = 1;
     return &full;
 }
