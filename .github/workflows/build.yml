@@ -27,7 +27,7 @@ jobs:
         run: tools/test_store_host.sh
       - name: Panels that are not released yet should still build
         run: |
-          for p in 75BW 42BWR 42BW; do make -s -j4 -C tag_fw/oepl2 PANEL=$p ARMGCC="$HOME/gcc/bin/" firmware; done
+          for p in 75BW 42BW; do make -s -j4 -C tag_fw/oepl2 PANEL=$p ARMGCC="$HOME/gcc/bin/" firmware; done
       - name: Build the release files
         run: ARMGCC="$HOME/gcc/bin/" tools/release.sh && sha256sum dist/*.bin
       - name: Check the tag against app.h

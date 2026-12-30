@@ -7,6 +7,7 @@
 #include "epd_interface.h"
 
 const struct refreshMode *uc8176RefreshModes(uint8_t *count);
+bool uc8176ReadTemp(int8_t *t);
 
 class uc8176 : public epdInterface {
    public:
@@ -17,6 +18,7 @@ class uc8176 : public epdInterface {
     void drawNoWait();
     void epdWaitRdy();
     void selectLUT(uint8_t lut);
+    void reset() { epdReset(); }
 
    protected:
     uint8_t drawLut;

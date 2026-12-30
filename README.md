@@ -15,7 +15,8 @@ an OEPL1 access point, or the other way round.
 | tag | |
 |---|---|
 | 7.5" black/white/red | works: images, updates over the air, NFC content, refresh modes, battery limits |
-| 7.5" black/white, 4.2" black/white/red, 4.2" black/white | builds, **never tried on a tag** |
+| 4.2" black/white/red | works: pairing, images, redraw; its own waveform at 100 Hz for a sharper picture (`docs/refresh42.md`). One refresh mode (17 s) |
+| 7.5" black/white, 4.2" black/white | builds, **never tried on a tag** |
 
 What has been tested and what has not: [docs/oepl2.md](docs/oepl2.md).
 

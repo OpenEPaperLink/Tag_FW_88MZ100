@@ -162,6 +162,17 @@ void uc8176::epdSetup() {
 #endif
 }
 
+// Only the temperature: reset, measure, deep sleep again (the controller needs no power-on for it). About 0.2 s
+bool uc8176ReadTemp(int8_t *t) {
+    initEPDGPIO();
+    uc8176 d;
+    d.reset();
+    *t = readTempEpd();
+    epdWrite(EPD_DEEP_SLEEP, 1, 0xA5);
+    printf("EPD temperature %d C\n", *t);
+    return true;
+}
+
 const struct refreshMode *uc8176RefreshModes(uint8_t *count) {
     static const struct refreshMode modes[] = {
         {0, RM_CLEARS | RM_FLASHES, 7, 172, 0, -10, 60},  // the panel's own waveform, at 100 Hz from 15 C up; 45 s below 5 C

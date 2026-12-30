@@ -116,7 +116,12 @@ static uint8_t readSupply(void) {
     printf("supply: %d mV, %d mV with the radio on\n", S.battery, S.loaded);
     return S.supply = S.loaded < LOAD_EMPTY_MV ? SUPPLY_EMPTY : S.loaded < LOAD_UPDATE_MV ? SUPPLY_NO_UPDATES : SUPPLY_OK;
 }
-int8_t readTemp(void) { return measureTemp(); }
+int8_t readTemp(void) {
+    int8_t t;
+    if (epdReadTemp(&t)) return t;  // 4.2": the SoC's sensor reads far off there
+    int32_t v = measureTemp();
+    return v < -40 ? -40 : v > 85 ? 85 : v;
+}
 
 static void sleepFor(uint32_t ms);
 

@@ -45,6 +45,7 @@ extern epdInterface *epd;
 void epdSetup();
 void epdEnterSleep();
 void epdSleepOnly();
+bool epdReadTemp(int8_t *t);
 
 void draw();
 void drawNoWait();

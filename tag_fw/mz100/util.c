@@ -47,8 +47,8 @@ uint16_t crc16(uint16_t cur_crc, uint8_t data) {
     return cur_crc;
 }
 
-uint32_t measureTemp(void) {
-    uint32_t result = 0;
+static int32_t tempRaw(void) {  // average of 128 conversions after 32
+    int32_t sum = 0;
     ADC_CFG_Type adc_config;
     adc_config.adcResolution = ADC_RESOLUTION_14BIT;
     adc_config.adcVrefSource = ADC_VREF_INTERNAL;  // 1.2V
@@ -74,10 +74,17 @@ uint32_t measureTemp(void) {
         while (!ADC_GetStatus(ADC_STATUS_RDY))
             ;
         ADC_ConversionStop();
-        result += (ADC_GetConversionResult() - 458) / 1.7;
+        sum += ADC_GetConversionResult();
     }
-    result /= 128;
-    printf("Temp: %iC\r\n", result);
+    return sum / 128;
+}
+
+// The SoC's own sensor. The result used to be unsigned, so anything below the offset (458) came out as 0 C.
+// On the 4.2" tag tested it reads 121 at 21 C (-198 C): that board takes the display controller's sensor instead (epdReadTemp()).
+int32_t measureTemp(void) {
+    int32_t raw = tempRaw();
+    int32_t result = (raw - 458) * 10 / 17;
+    printf("Temp: %ldC (raw %ld)\r\n", result, raw);
     return result;
 }
 

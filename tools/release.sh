@@ -2,10 +2,11 @@
 # Builds the release files in dist/ (upload them to a GitHub release): the firmware and manifest.json (OEPL2_Protocol, spec/10-firmware-update.md).
 # Only panels that have run on a real tag. ARMGCC=/path/to/gcc-arm-none-eabi/bin/ tools/release.sh
 cd "$(dirname "$0")/.."; rm -rf dist; mkdir dist
-for p in ${PANELS:-75BWR}; do
+for p in ${PANELS:-75BWR 42BWR}; do
     make -s -C tag_fw/oepl2 clean
     make -s -j4 -C tag_fw/oepl2 PANEL=$p ARMGCC="$ARMGCC" firmware >dist/build.log 2>&1 || { tail -20 dist/build.log; exit 1; }
-    cp tag_fw/oepl2/build/main2-fw.bin dist/$p.tmp
+    if [ $p = 75BWR ]; then f=main2-fw.bin; else f=main2-$p-fw.bin; fi  # the Makefile names other panels' builds after them
+    cp tag_fw/oepl2/build/$f dist/$p.tmp
 done
 rm -f dist/build.log
 python3 - <<'P'

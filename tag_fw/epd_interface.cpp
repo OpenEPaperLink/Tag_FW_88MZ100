@@ -67,6 +67,12 @@ const struct refreshMode *epdRefreshModes(uint8_t *count) {
     return &full;
 }
 
+// The display controller's own temperature sensor, where the SoC's cannot be used (UC8176). False: none
+bool epdReadTemp(int8_t *t) {
+    if (tagProfile.controllerType != 1) return false;
+    return uc8176ReadTemp(t);
+}
+
 void epdEnterSleep() {
     epd->epdEnterSleep();
     delete epd;

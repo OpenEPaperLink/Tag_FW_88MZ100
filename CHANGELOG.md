@@ -3,6 +3,13 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0112
+
+- **New: the Solum M2 4.2" black/white/red tag** (`M2_88MZ_42_BWR`). Its panel's own waveform is drawn at 100 Hz instead of 150 Hz: black is
+  black, red is red, and thin lines and small text keep their ink, where the original firmware's picture looks pale and blurry. One refresh mode, 17 s
+- The temperature no longer reads 0 C below the sensor's offset: the SoC's reading is signed now. The 4.2" reports its display controller's sensor,
+  because the SoC's reads far off on that board
+
 ## 0111
 
 - After a restart, "Sleeping", the diagnostics screen and the no-signal and battery icons no longer stay on the screen: once the tag is online again it draws
