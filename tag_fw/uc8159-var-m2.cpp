@@ -373,6 +373,19 @@ const struct refreshMode *uc8159RefreshModes(uint8_t *count) {
         {3, RM_FLASHES, 3, 39, 20, 0, 50},                           // black and white, short: no shadows, even over red
         {4, RM_FLASHES | RM_SHADOWS, 3, 23, 5, 0, 50},               // black and white, shortest that still balances
     };
+    // The black and white panel's own waveform (docs/refresh75bw.md): 0 the opposite of what follows, 1 a shake (twice below 25 C),
+    // 2 a short shake that already drives a little, 3 black and white (below 15 C there is no phase 3 and phase 2 drives).
+    // Each of them is balanced by itself or with phase 0. Times at 20 to 25 C
+    static const struct refreshMode bw[] = {
+        {0, RM_CLEARS | RM_FLASHES, 3, 45, 0, 0, 50},
+        {2, RM_CLEARS | RM_FLASHES, 3, 32, 0, 0, 50},                // the shake once, 50 Hz: by every measure the same as mode 0
+        {3, RM_FLASHES, 3, 24, 20, 0, 50},                           // as 2 at 67 Hz: no shadows after 10 in a row
+        {4, RM_FLASHES | RM_SHADOWS, 3, 10, 5, 0, 50},               // without the shake, 100 Hz: shadows, paler thin lines
+    };
+    if (tagProfile.bpp == 1) {
+        *count = sizeof(bw) / sizeof(bw[0]);
+        return bw;
+    }
     *count = sizeof(modes) / sizeof(modes[0]);
     return modes;
 }
@@ -405,12 +418,19 @@ bool uc8159::loadMode(uint8_t mode) {
     static const struct lutStep full[] = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 0}, {5, 0, 0}, {6, 0, 0}},
                                 bwClean[] = {{0, 0, 1}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}, {4, 0, 8}, {5, 0, 8}},
                                 bwQuick[] = {{0, 1, 1}, {1, 20, 0}, {2, 1, 0}, {3, 3, 0}},
-                                bwFast[] = {{0, 1, 1}, {2, 1, 0}, {3, 3, 0}};
-    static const struct {
+                                bwFast[] = {{0, 1, 1}, {2, 1, 0}, {3, 3, 0}},
+                                kwFast[] = {{0, 0, 0}, {2, 0, 0}, {3, 0, 0}},
+                                kwClean[] = {{0, 0, 0}, {1, 1, 0}, {2, 0, 0}, {3, 0, 0}};
+    struct recipe {
         const struct lutStep *steps;
-        uint8_t n;
-    } recipes[] = {{full, 7}, {full, 7}, {bwClean, 6}, {bwQuick, 4}, {bwFast, 3}};
-    if (!mode || mode >= sizeof(recipes) / sizeof(recipes[0]) || !redOk) return false;
+        uint8_t n, pll;  // pll 0: the panel's own frame rate
+    };
+    static const struct recipe bwr[] = {{full, 7, 0}, {full, 7, 0}, {bwClean, 6, 0x3A}, {bwQuick, 4, 0x3A}, {bwFast, 3, 0x3A}},
+                               kw[] = {{0, 0, 0}, {0, 0, 0}, {kwClean, 4, 0x3C}, {kwClean, 4, 0x3B}, {kwFast, 3, 0x3A}};
+    const struct recipe *recipes = bpp == 1 ? kw : bwr;
+    uint8_t count = bpp == 1 ? sizeof(kw) / sizeof(kw[0]) : sizeof(bwr) / sizeof(bwr[0]);
+    if (!mode || mode >= count || !recipes[mode].n || !redOk) return false;
+    modePll = recipes[mode].pll;
     uint8_t rows[LUT_USED], common[LUT_USED * 11], out[260];
     bool ok = true;
     for (int t = -1; t < 9 && ok; t++) {  // the common electrode first, then the colours, then XON
@@ -615,7 +635,7 @@ void uc8159::drawNoWait() {
     timerMs();
 #endif
     epdWriteDisplayData();
-    if (this->bpp == 1) drawLut = 0;
+    if (this->bpp == 1 && !(drawLut & EPD_LUT_MODE)) drawLut = 0;
     if (drawLut & EPD_LUT_MODE) {
         epdWrite(EPD_PANEL_SETTING, 2, 0xC3, 0x88);  // lut from register
         if (!loadMode(drawLut & 0x0F)) drawLut = 0;
@@ -627,7 +647,7 @@ void uc8159::drawNoWait() {
 #endif
 
     if (drawLut & EPD_LUT_MODE) {
-        if ((drawLut & 0x0F) > 1) epdWrite(EPD_PLL_CONTROL, 1, 0x3A);  // black and white at 100 Hz; red needs the panel's own rate
+        if (modePll) epdWrite(EPD_PLL_CONTROL, 1, modePll);  // black and white at 100 Hz; red needs the panel's own rate
     } else if (drawLut) {
         epdWrite(EPD_PANEL_SETTING, 2, 0xC3, 0x88);  // 0xC3-0x88 // lut from register
         bool doReds = true;

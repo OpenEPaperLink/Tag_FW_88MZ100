@@ -37,4 +37,5 @@ class uc8159 : public epdInterface {
     uint8_t getTempBracket();
     uint8_t EPDtempBracket = 0;
     bool redOk = false;
+    uint8_t modePll = 0;
 };
