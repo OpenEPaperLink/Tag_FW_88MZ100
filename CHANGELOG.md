@@ -3,6 +3,16 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0119
+
+- **The tag's own name** (OEPL2_Protocol spec/06: command 18 NAME, identify TLV 16, feature bit 13): up to 20 plain characters, kept on
+  the tag, shown on the "Paired!" and diagnostics screens. A coordinator (2.5.0 and later) sends its name for the tag and takes the
+  tag's when it has none. Kept when the tag is unpaired, cleared by storage mode, never sent unencrypted
+- Shared_Tag_CPP_Libraries main again (b245524), one library with the nRF52811 firmware: the built-in compressed image fix this
+  firmware used from a branch is merged there, with drawing fixes (mirrored items one off and reading past their bitmap, no clipping
+  at the screen's edges, a leak when the draw list is full) and faster drawing across the display's lines
+- (0116 to 0118 were test builds)
+
 ## 0115
 
 - **Diagnostics screen on command** (DIAG, feature bit 11): for the given seconds, a minute by default, then the picture comes back; a new
