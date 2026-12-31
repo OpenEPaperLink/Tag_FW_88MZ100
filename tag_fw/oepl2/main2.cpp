@@ -363,9 +363,10 @@ static void redraw(const struct RefreshReq *q = 0) {
         imageRec.covered = 1;
         kvPut(KV_IMAGE, &imageRec, sizeof(imageRec));
     }
+    uint8_t own = q ? 0 : uiRedrawMode();
     for (int i = 0; i < (q ? q->n : 1); i++) {
         uiInit();
-        if (!uiDrawImage(q ? q->mode[i] : 0)) break;
+        if (!uiDrawImage(q ? q->mode[i] : own)) break;
         time += S.refTime;
     }
     S.refTime = time;

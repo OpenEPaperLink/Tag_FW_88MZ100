@@ -120,6 +120,7 @@ bool uiShowBlank(void);    // white on every plane, with the longest clearing re
 bool uiShowVolt(const char *s, uint8_t lut);
 #endif
 bool uiDrawImage(uint8_t mode);
+uint8_t uiRedrawMode(void);
 bool uiMayRefresh(uint8_t mode, uint8_t limit);  // false: the full refresh has to take its place
 
 void macText(char *out, const uint8_t *mac, bool colons);

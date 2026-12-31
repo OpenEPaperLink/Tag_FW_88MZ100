@@ -147,6 +147,20 @@ bool uiMayRefresh(uint8_t mode, uint8_t limit) {
     return S.clearKnown && (!limit || S.sinceClear < limit);
 }
 
+// For a picture the tag draws again by itself (after the diagnostics screen): on a black and white panel every mode draws
+// every ink, so the quickest one that leaves no shadows and may run now; with red the full one, as the tag does not know its inks
+uint8_t uiRedrawMode(void) {
+    uint8_t n, best = FULL;
+    uint16_t t = 0xFFFF;
+    const struct refreshMode *m = epdRefreshModes(&n);
+    if (tagProfile.bpp != 1) return FULL;
+    for (uint8_t i = 0; i < n; i++)
+        if (!(m[i].caps & (RM_SHADOWS | RM_EXPERIMENTAL | RM_UNBALANCED | RM_WEAK | RM_KEEPS | RM_DIFFERENTIAL | RM_WINDOW)) && m[i].time < t &&
+            uiMayRefresh(m[i].id, 0))
+            t = m[i].time, best = m[i].id;
+    return best;
+}
+
 static bool show(uint8_t mode) {
     uint64_t t = timerGet();
     bool ok;
