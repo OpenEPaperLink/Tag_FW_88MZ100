@@ -16,7 +16,8 @@ an OEPL1 access point, or the other way round.
 |---|---|
 | 7.5" black/white/red | works: images, updates over the air, NFC content, refresh modes, battery limits |
 | 4.2" black/white/red | works: pairing, images, redraw, storage mode; its own waveform at 100 Hz for a sharper picture (`docs/refresh42.md`). One refresh mode (17 s) |
-| 7.5" black/white, 4.2" black/white | builds, **never tried on a tag** |
+| 7.5" black/white | works: pairing, images, redraw, diagnostics, updates over the air, NFC content. Four refresh modes made from the panel's own waveform: 4.5, 3.2, 2.4 and 1.0 s (`docs/refresh75bw.md`) |
+| 4.2" black/white | builds, **never tried on a tag** |
 
 What has been tested and what has not: [docs/oepl2.md](docs/oepl2.md).
 

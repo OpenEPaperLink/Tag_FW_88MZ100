@@ -3,6 +3,18 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0120
+
+- **New board: the Solum M2 7.5" black/white tag** (`M2_88MZ_75_BW`, its own file in this release). Four refresh modes made from the
+  panel's own waveform, measured on the tag (`docs/refresh75bw.md`): the panel's own 4.5 s, mode 2 3.2 s (the shake once: by every
+  measure the same picture, removes ghosting), mode 3 2.4 s (the same at 67 Hz: no shadows after ten in a row; the coordinator's
+  "auto"), mode 4 1.0 s (shadows, for previews). Times at 20 to 25 C
+- On a black and white panel the tag's own redraws (after the diagnostics screen, after a restart) use the quickest mode without
+  shadows that may run instead of the full refresh
+- Register refresh modes start sooner: only the waveform phases a mode uses are read from the display's flash (100 -> 32 ms on the
+  7.5" black/white), and black and white rows are packed faster
+- 4.4 KB less code (printf without floating point, which nothing printed): less for the boot ROM to copy at every wake-up
+
 ## 0119
 
 - **The tag's own name** (OEPL2_Protocol spec/06: command 18 NAME, identify TLV 16, feature bit 13): up to 20 plain characters, kept on

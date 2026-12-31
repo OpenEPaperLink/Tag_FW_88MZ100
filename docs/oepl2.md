@@ -10,7 +10,9 @@ Speaks the OEPL2 protocol (version 2): authenticated and encrypted, with a pairi
 `EXTRA="-DFW_VERSION2=0x0107"` sets the version. The access point only sends an update with another version number than the tag's own.
 The file system with fonts and pictures comes from `tag_fw/build/fs.img` (made with `tag_fw/mkfsOEPL`).
 
-**75BWR and 42BWR have run on a tag.** 42BWR: pairing, images and redraw tested (the display waveform: `refresh42.md`). 75BW and 42BW build only.
+**75BWR, 75BW and 42BWR have run on a tag.** 42BWR: pairing, images and redraw tested (the display waveform: `refresh42.md`). 75BW: see below (`refresh75bw.md`). 42BW builds only.
+
+`make LOG=1` builds into `build/<name>-log`, so a debug and a release build of one panel do not share objects. Another `EXTRA` needs `make clean` first.
 
 ## Flash layout
 See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel type and never written, so going back to OEPL1 keeps them.
@@ -61,6 +63,12 @@ supply, and the refresh modes with their limits (at 21 to 23 C only).
 
 Not tested: waking by phone, refusal of a wrong panel type by the tag itself (the coordinator refuses first), a real
 battery, a really bad radio link, the other panels.
+
+## Tested on a 7.5" BW tag
+Pairing, the screens (pairing, "Paired!", diagnostics, "Updating...", icons, "Sleeping", from `UI_TEST` in RAM), raw and
+zlib images, all four refresh modes and the coordinator's auto (mode 3) and preview, ghosting after ten quick refreshes
+in a row, redraw with icons, DIAG, MEASURE, NAME, NFC content, an update over the air (110 KB in 6.9 s), check-ins from
+deep sleep every 10 s. At 21 C only, powered by the serial jig (3.3 V); no current measured.
 
 ## Power (PPK2 at 3.0 V, nothing else connected)
 | | |
