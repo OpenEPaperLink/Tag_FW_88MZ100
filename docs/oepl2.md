@@ -34,8 +34,10 @@ See `flashmap.h`. OEPL1's settings sector (7F000) is read for the MAC and panel 
   screen, the image (or "Paired!" without one) is drawn again after the first answered check-in. At most three tries in a row.
 - **No access point:** icon after 30 minutes. After a week (unpaired: a day) the tag stops searching and shows "Sleeping", refreshed every week
   in one of eight places. A reset ends it, and so should a phone.
-- **NFC:** writes content from the web page. A phone should wake the tag for a check-in at once; a second tap within a minute shows
-  a diagnostics screen. Not tried with a phone yet.
+- **NFC:** writes content from the web page. A phone should wake the tag for a check-in at once.
+- **Diagnostics screen** (DIAG command, or three phone taps within a minute): model, firmware, battery, AP, channel, signal both ways,
+  image; drawn after the check-in with the quick refresh, for the command's seconds (a minute by default), then the picture comes back.
+  A new image ends it. The taps are tested with simulated wakes only (`NFC_SIM`), not with a phone.
 - **Battery:** measured at boot, every 4 hours and on the MEASURE command, at rest and with the radio on (about 30 mA). The value under load
   decides: below 2.2 V no firmware updates, below 2.0 V one last check-in ("battery empty"), then no radio, flash or display any more and a
   new measurement once a day. It comes back by itself above 2.2 V. The icon goes by the value at rest: on below 2.55 V, off above 2.65 V.

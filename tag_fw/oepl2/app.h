@@ -5,7 +5,7 @@
 #include "store.h"
 
 #ifndef FW_VERSION2
-#define FW_VERSION2 0x0114   // OEPL2 firmware version
+#define FW_VERSION2 0x0115   // OEPL2 firmware version
 #endif
 #ifndef OTA_URL  // where the coordinator looks for updates (https). Your own build: point it to your own releases
 #define OTA_URL "https://github.com/OpenEPaperLink/Tag_FW_88MZ100"
@@ -56,8 +56,10 @@ struct State {
     uint8_t nfcAddr;
     uint8_t nfcStatus;         // of the last write, 0xFF: nothing to report
     uint16_t nfcLen;
-    bool tapped;               // the last wake was a phone; a second tap shows the diagnostics screen
-    bool diagShown;
+    uint8_t taps;              // phone wakes within TAP_WINDOW_MS of the first: three show the diagnostics screen
+    uint32_t tapMs;            // ms since the first of them
+    bool diagShown;            // the diagnostics screen is on, for diagMs more
+    uint32_t diagMs;
     uint8_t due;               // DUE_*: to be drawn after the next answered check-in
     bool storage;              // STORAGE received: confirm, forget, blank, sleep for good
 #ifdef VOLT_TEST
@@ -68,7 +70,7 @@ extern struct State S;
 extern struct KeyRec keyRec;
 extern struct SetRec setRec;
 
-enum { DUE_IMAGE = 1, DUE_PAIRED };
+enum { DUE_IMAGE = 1, DUE_PAIRED, DUE_DIAG };
 struct ImageRec {              // the image on the screen (KV_IMAGE)
     uint32_t id, size;
     uint8_t type, slot;

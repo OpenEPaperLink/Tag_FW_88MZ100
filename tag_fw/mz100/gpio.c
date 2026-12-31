@@ -170,6 +170,7 @@ void wait_busy_sleep(int a1) {
         RTC_Start();
         enable_irq_for_pin(1, 27);
         __WFI();
+        WDT_RestartCounter();  // without trusting that the watchdog stands still in PM2: a wake source that stays pending keeps the chip out of it
 #ifndef TEST_MISS_EDGE  // tests: only the level counts
         if (Ext_Pin27_triggered == 1)
             break;

@@ -72,8 +72,10 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #endif
 #define PS_UNPAIRED_S (24UL * 3600)            // not paired for a day
 #define PS_NOAP_S (7UL * 24 * 3600)            // paired, but no access point for a week
-#define PS_PERIOD_MS (7UL * 24 * 3600 * 1000)  // then a refresh every week
+#define PS_PERIOD_MS (24UL * 3600 * 1000)  // then a refresh every day
 #define NOSIG_S 1800UL
+#define DIAG_S 60                 // the diagnostics screen stays this long
+#define TAP_WINDOW_MS 60000UL     // three phone taps within this show it
 #define MAX_SLEEP_MS 86400000UL  // the 32 kHz counter runs for at most 36 hours
 #endif
 #define NO_EPOCH_SLEEP_MS (3600UL * 1000)
@@ -203,7 +205,7 @@ static uint32_t powerSave(void) {
     printf("no network for too long: sleeping, refresh %d\n", S.week);
     S.powerSave = true;
     S.lowBatt = S.battery < BATT_LOW_MV;
-    S.epdOff = false;  // one try every week, even after earlier trouble
+    S.epdOff = false;  // one try every day, even after earlier trouble
     uiInit();
     uiShowSleeping();
     setCovered(1);
@@ -392,6 +394,15 @@ static void showPaired(void) {
 // After an answered check-in: what the screen should show
 static void drawDue(void) {
     if (!S.due) return;
+    if (S.due == DUE_DIAG) {
+        S.due = 0;
+        netRadioOff();
+        uiInit();
+        uiShowDiag();
+        S.diagShown = true;
+        if (imageRec.id) setCovered(1);  // a restart draws the picture again
+        return;
+    }
     if (imageRec.covered > COVERED_TRIES) {  // not for ever: drawing may be what resets it
         S.due = 0;
         return;
@@ -455,6 +466,8 @@ static void doImage(const struct Frame *f) {
     }
     S.epdOff = false;  // a new image is a new chance for a display that failed
     S.epdFails = 0;
+    S.diagShown = false;  // a new image ends the diagnostics screen
+    S.diagMs = 0;
     if (!(r.flags & IMG_NO_DRAW)) {
         struct RefreshReq q = refreshReq(f->body + 21, f->len - 21);
         redraw(&q);
@@ -589,6 +602,10 @@ static void command(const struct Frame *f) {
         case 11:  // MEASURE: the check-in after this one has the values
             S.sinceBatt = BATT_PERIOD;
             break;
+        case 15:  // DIAG([seconds]): the diagnostics screen after this check-in, for that long (0 or none: a minute)
+            S.diagMs = (n >= 13 && rd16(a) ? rd16(a) : DIAG_S) * 1000UL;
+            S.due = DUE_DIAG;
+            break;
         case 13:  // STORAGE: carried out after this check-in (storageMode())
             S.storage = true;
             break;
@@ -711,6 +728,7 @@ static uint32_t runStep(void) {
     }
     uint32_t s = S.soon ? S.soon : S.interval;
     S.soon = 0;
+    if (S.diagShown && S.diagMs / 1000 < s) s = S.diagMs / 1000 ? S.diagMs / 1000 : 1;  // wake when the diagnostics screen is due to go
     if (S.misses && s > MISS_RETRY_S) s = MISS_RETRY_S;  // the interval itself stays
     S.sinceScan += s;
     if (S.misses) {
@@ -754,13 +772,17 @@ static void otherWake(uint32_t slept) {
             uiInit();
             uiShowPairing();
         } else S.due = imageRec.id ? DUE_IMAGE : DUE_PAIRED;
-    } else if (S.tapped && S.paired && slept > 3000 && slept < 60000) {
-        uiInit();
-        uiShowDiag();
-        S.diagShown = true;
-        setCovered(1);
+    } else if (S.taps && S.tapMs + slept <= TAP_WINDOW_MS) {
+        S.tapMs += slept;
+        if (++S.taps >= 3 && S.paired) {  // three phone taps within a minute: the diagnostics screen, after the check-in
+            S.taps = 0;
+            S.diagMs = DIAG_S * 1000UL;
+            S.due = DUE_DIAG;
+        }
+        return;
     }
-    S.tapped = true;
+    S.taps = 1;
+    S.tapMs = 0;
 }
 
 static bool blankMac(const uint8_t *m) {
@@ -1154,16 +1176,27 @@ int main(void) {
 #ifdef WAKE_DEBUG
         printf("wake: rtc raw %08lx count %lu\n", mRtcRaw, mRtcCount);
 #endif
+#ifdef NFC_SIM  // tests without a phone: some timer wakes count as NFC wakes (wake n of every 10, n < NFC_SIM)
+        static __attribute__((section(".aonshadow"))) uint32_t simWakes;
+        bool simNfc = S.paired && (simWakes++ % 10) < NFC_SIM;
+        if (simNfc) printf("nfc-sim: wake %lu counts as a phone\n", simWakes - 1);
+        if (simNfc || (!(mRtcRaw & 1 << 16) && S.sleepAsked)) {
+            otherWake(simNfc ? S.sleepAsked : mRtcCount / 32 * 1000 / 1024);
+#else
         if (!(mRtcRaw & 1 << 16) && S.sleepAsked) {
             otherWake(mRtcCount / 32 * 1000 / 1024);
+#endif
         } else {
             S.wake = WAKE_TIMER;
-            S.tapped = false;
+            if (S.taps && (S.tapMs += S.sleepAsked) > TAP_WINDOW_MS) S.taps = 0;
             if (S.sleepLeft) sleepFor(S.sleepLeft);
-            if (S.diagShown) {
-                S.diagShown = false;
-                S.due = DUE_PAIRED;  // without an image
-                redraw();
+            if (S.diagShown) {  // its time over: the picture again (or "Paired!" without one), after the check-in
+                if (S.diagMs > S.sleepAsked) S.diagMs -= S.sleepAsked;
+                else {
+                    S.diagMs = 0;
+                    S.diagShown = false;
+                    S.due = imageRec.id ? DUE_IMAGE : DUE_PAIRED;
+                }
             }
         }
     }

@@ -3,6 +3,15 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
+## 0115 (in development)
+
+- **Diagnostics screen on command** (DIAG, feature bit 11): for the given seconds, a minute by default, then the picture comes back; a new
+  image ends it. A phone now needs **three taps within a minute** (was two). The screen is drawn after the check-in, as for the command:
+  drawn straight from the phone's wake-up it reset the 7.5" (watchdog), not seen since
+- The refresh wait feeds the watchdog instead of trusting that it stands still in PM2
+- "Updating..." with the shortest refresh: the new firmware draws the picture again over it anyway
+- The long-term sleep screen moves and refreshes once a day instead of once a week
+
 ## 0114 (in development)
 
 - **Release builds have no UART log** (about 4.5 KB less flash, a little less energy; the UART stays off). `make LOG=1` gives a debug build with the log.

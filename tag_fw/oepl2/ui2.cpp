@@ -127,7 +127,7 @@ void addOverlay() {
 uint32_t voltWaitEpd(void);
 #endif
 // Refresh with everything on the draw list. A display that keeps failing is left alone until a new image arrives.
-enum { FULL = 0, BW_QUICK = 3 };  // refresh modes; a display that does not have one uses FULL
+enum { FULL = 0, BW_QUICK = 3, BW_FAST = 4 };  // refresh modes; a display that does not have one uses FULL
 
 static const struct refreshMode *findMode(uint8_t id) {
     uint8_t n;
@@ -280,10 +280,10 @@ bool uiShowUpdating(void) {
         fr.epdPrintf(20, 75, 0, rotation::ROTATE_0, "This shouldn't take too long!");
         addCompressedFSImage((640 - 551) / 2, 384 - 198, rotation::ROTATE_0, (char *)"jet.bin.z");
     }
-    return show(BW_QUICK);
+    return show(BW_FAST);  // the shortest: the new firmware draws the picture again over it anyway
 }
 
-// Long-term sleep: white, with the text and the icons at another place every week, so nothing burns in
+// Long-term sleep: white, with the text and the icons at another place every day, so nothing burns in
 bool uiShowSleeping(void) {
     static const uint8_t px[8] = {0, 70, 100, 30, 85, 15, 55, 45}, py[8] = {0, 60, 15, 100, 85, 45, 30, 75};
     int i = S.week & 7, bw = big ? 450 : 330, bh = big ? 150 : 120, x, y;
