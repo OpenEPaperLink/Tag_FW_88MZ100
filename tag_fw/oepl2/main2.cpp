@@ -923,6 +923,14 @@ static void warmStart(void) {
 }
 
 #ifdef UI_TEST  // every screen once, with made-up values
+#ifdef UI_TEST_PAUSE  // seconds after each screen, for a photo: "UISHOT <name>" when it is drawn
+static void shot(const char *name) {
+    printf("UISHOT %s\n", name);
+    for (int i = 0; i < UI_TEST_PAUSE * 10; i++) WDT_RestartCounter(), timerDelay(TIMER_TICKS_PER_MSEC * 100);
+}
+#else
+#define shot(name)
+#endif
 static void uiTest(void) {
     loadValidateAonRam();
     memset((void *)(0x128000 - AONSHADOW_SIZE), 0, AONSHADOW_SIZE);
@@ -940,17 +948,22 @@ static void uiTest(void) {
     S.temp = 21;
     uiInit();
     uiShowPairing();
+    shot("pairing");
     S.haveAp = S.paired = true;
     S.channel = 25;
     S.interval = 1800;
     S.apScore = S.rssi = S.apRssi = -101;
     memset(S.ap, 0xD8, 8);
     uiShowPaired();
+    shot("paired");
     uiShowDiag();
+    shot("diag");
     uiShowUpdating();
+    shot("updating");
     S.noSignal = S.lowBatt = true;
-    uiDrawImage();
-    for (S.week = 0; S.week < 8; S.week++) uiShowSleeping();
+    uiDrawImage(0);
+    shot("image_icons");
+    for (S.week = 0; S.week < 8; S.week++) uiShowSleeping(), shot("sleeping");
     printf("UITEST done\n");
     while (1) WDT_RestartCounter();
 }
