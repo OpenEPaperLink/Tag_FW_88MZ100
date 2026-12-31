@@ -12,7 +12,9 @@ SCREEN_75BWR := -DBUILD_NAME='"M2_88MZ_75_BWR"' -DSCREEN_W=640 -DSCREEN_H=384 -D
 SCREEN_75BW := -DBUILD_NAME='"M2_88MZ_75_BW"' -DSCREEN_W=640 -DSCREEN_H=384 -DSCREEN_BPP=1 -DSCREEN_CTRL=0 -DSCREEN_TYPE=0x26 -DOUT_CACHE_SIZE=512
 SCREEN_42BWR := -DBUILD_NAME='"M2_88MZ_42_BWR"' -DSCREEN_W=400 -DSCREEN_H=300 -DSCREEN_BPP=2 -DSCREEN_CTRL=1 -DSCREEN_TYPE=0x12 -DOUT_CACHE_SIZE=512
 SCREEN_42BW := -DBUILD_NAME='"M2_88MZ_42_BW"' -DSCREEN_W=400 -DSCREEN_H=300 -DSCREEN_BPP=1 -DSCREEN_CTRL=1 -DSCREEN_TYPE=0x12 -DOUT_CACHE_SIZE=512
-OPT := -O2 -g -ffunction-sections -fdata-sections -fno-strict-aliasing -MMD -MP $(SCREEN_$(PANEL)) $(EXTRA)
+# release builds have no UART log (quiet.h); make LOG=1 for a debug build with it
+QUIET := $(if $(LOG),,-DQUIET -include $(CURDIR)/quiet.h)
+OPT := $(QUIET) -O2 -g -ffunction-sections -fdata-sections -fno-strict-aliasing -MMD -MP $(SCREEN_$(PANEL)) $(EXTRA)
 CFLAGS := $(CPU) $(OPT) -std=gnu99 -Wall -Wno-format -Wno-array-bounds
 CXXFLAGS := $(CPU) $(OPT) -std=gnu++17 -fno-exceptions -fno-rtti -Wall -Wno-format -Wno-array-bounds
 MZ := core_cm3 mz100_ssp mz100_wdt mz100_gpio mz100_driver mz100_adc mz100_flash mz100_clock mz100_rtc mz100_pinmux mz100_pmu mz100_qspi mz100_gpt mz100_uart printf timer util gpio

@@ -113,6 +113,9 @@ int32_t setupRTC(uint32_t calibrate) {
 }
 
 void setupUART() {
+#ifdef QUIET
+    return;  // release build: no log, the UART stays off
+#endif
     // UART 1 DEBUG OUT
     GPIO_PinModeConfig(UART_TX, PINMODE_DEFAULT);
     GPIO_PinModeConfig(UART_RX, PINMODE_DEFAULT);

@@ -5,6 +5,7 @@ For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_
 
 ## 0114 (in development)
 
+- **Release builds have no UART log** (about 4.5 KB less flash, a little less energy; the UART stays off). `make LOG=1` gives a debug build with the log.
 - **Transfers through an EFR32MG21 AP work:** they failed at the first block. The tag asked for MAC-level ACKs on the parts, the AP missed
   most of them and sent every part three times, and while the radio answered those repeats by itself the AES engine stalled: the block MAC
   came out different at every try. Now an AES run that times out is done again, the tag no longer asks for ACKs on parts (a lost part
