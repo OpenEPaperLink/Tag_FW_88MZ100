@@ -64,6 +64,7 @@ static int put(int x, int y, uint8_t color, int maxW, char *font, const char *s)
     char *fonts[3] = {FONT_L, FONT_M, FONT_S};
     static const uint8_t drop[3] = {0, 6, 16};  // smaller letters keep about the same middle
     int i = font == FONT_L ? 0 : font == FONT_M ? 1 : 2, first = i;
+    WDT_RestartCounter();  // each line loads its font: a screen of many lines (Diagnostics on the 7.5") took > 2.1 s
     for (;; i++) {
         Text t(fonts[i]);
         int w = t.width(s);
