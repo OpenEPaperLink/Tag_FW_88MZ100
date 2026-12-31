@@ -13,6 +13,10 @@ For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_
   shadows that may run instead of the full refresh
 - Register refresh modes start sooner: only the waveform phases a mode uses are read from the display's flash (100 -> 32 ms on the
   7.5" black/white), and black and white rows are packed faster
+- **Release builds measured the refresh time wrong:** right after the wake-up from PM2 the RTC count reads 0 for a moment, so the
+  time came out as a whole number of 500 ms slices (2.0 s for 2.4 s, in about half the refreshes), and a refresh shorter than 1 s
+  could be taken for a failed one; three of those in a row switch the display off. Debug builds were not affected: their log
+  line in the interrupt waited long enough
 - 4.4 KB less code (printf without floating point, which nothing printed): less for the boot ROM to copy at every wake-up
 
 ## 0119

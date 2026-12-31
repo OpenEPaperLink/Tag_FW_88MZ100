@@ -182,10 +182,14 @@ void wait_busy_sleep(int a1) {
         }
     }
     RTC_Stop();
+    // Right after the wake-up from PM2 the count reads 0 for a moment (a debug build's log line waits long enough): the time
+    // came out a multiple of 500 ms, and a 1 s refresh as a failed one
+    uint32_t cnt = 0;
+    for (int i = 0; i < 25 && !(cnt = RTC_GetCounterVal()); i++) delay(10);
     RTC_IntClr(RTC_INT_CNT_UPP);
     NIVC_some_IRQ(0);
     (*(volatile unsigned int *)0xE000E180) = 1;
-    gSleepRtcCounter = 1000 * RTC_GetCounterVal() / 0x7FFFu + a1 * v1;
+    gSleepRtcCounter = 1000 * cnt / 0x7FFFu + a1 * v1;
     // printf("RTC_GetCounterVal(): %d, gSleepRtcCounter:%d(ms)\r\n", RTC_GetCounterVal(), gSleepRtcCounter);
     RTC_CounterReset();
     Ext_Pin27_triggered = 0;
