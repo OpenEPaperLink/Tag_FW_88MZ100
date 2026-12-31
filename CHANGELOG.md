@@ -3,7 +3,7 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
-## 0115 (in development)
+## 0115
 
 - **Diagnostics screen on command** (DIAG, feature bit 11): for the given seconds, a minute by default, then the picture comes back; a new
   image ends it. A phone now needs **three taps within a minute** (was two). The screen is drawn after the check-in, as for the command:
@@ -11,8 +11,6 @@ For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_
 - The refresh wait feeds the watchdog instead of trusting that it stands still in PM2
 - "Updating..." with the shortest refresh: the new firmware draws the picture again over it anyway
 - The long-term sleep screen moves and refreshes once a day instead of once a week
-
-## 0114 (in development)
 
 - **Release builds have no UART log** (about 4.5 KB less flash, a little less energy; the UART stays off). `make LOG=1` gives a debug build with the log.
 - **Transfers through an EFR32MG21 AP work:** they failed at the first block. The tag asked for MAC-level ACKs on the parts, the AP missed
@@ -22,6 +20,8 @@ For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_
 - **Signal strength reads right:** the radio's RSSI was about 15 dB low (the APs measure the tag 15 dB stronger than the tag measures
   them, with both at +10 dBm). This also made the tag ask for ACKs on links that were good
 - The watchdog is fed while a long burst of parts keeps coming
+
+Version 0114 was never released: its changes are part of 0115.
 
 ## 0113
 
