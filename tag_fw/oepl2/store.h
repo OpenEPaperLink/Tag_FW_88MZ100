@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-enum { KV_KEY = 1, KV_CODE = 2, KV_SETTINGS = 3, KV_EPOCH = 4, KV_IMAGE = 5, KV_TYPES = 8 };
+enum { KV_KEY = 1, KV_CODE = 2, KV_SETTINGS = 3, KV_EPOCH = 4, KV_IMAGE = 5, KV_NAME = 6, KV_TYPES = 8 };
 #define KV_MAX 64
 void kvInit(void);
 int kvGet(uint8_t type, void *buf, uint32_t len);            // length stored, 0 when there is none

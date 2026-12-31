@@ -61,6 +61,7 @@ struct State {
     bool diagShown;            // the diagnostics screen is on, for diagMs more
     uint32_t diagMs;
     uint8_t due;               // DUE_*: to be drawn after the next answered check-in
+    char name[21];             // the tag's own name (NAME, spec/06): printable ASCII, "" none; kept in KV_NAME
     bool storage;              // STORAGE received: confirm, forget, blank, sleep for good
 #ifdef VOLT_TEST
     uint16_t vtLast, vtAlt;    // supply test: idle voltage of the last cycle, up-down steps in a row

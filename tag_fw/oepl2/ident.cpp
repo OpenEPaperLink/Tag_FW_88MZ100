@@ -44,9 +44,10 @@ static void build(void) {
     tlv(0x07, 5, transfer);
     tlv(0x08, sizeof(ota) - 1, ota);
     tlv(0x09, sizeof(OTA_URL) - 1, OTA_URL);
-    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | 1 << 11 | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0));  // temperature, battery voltage, REDRAW, MEASURE, STORAGE and DIAG commands, NFC chip and content
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | 1 << 11 | 1 << 13 | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0));  // temperature, battery voltage, REDRAW, MEASURE, STORAGE and DIAG commands, NFC chip and content
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);
+    if (S.name[0]) tlv(0x16, strlen(S.name), S.name);  // TLV 16 NAME (encrypted, as all of identify)
     wr32(b, 0x80000);
     tlv(0x0C, 4, b);
     uint8_t n, modes[2 + 9 * 8];

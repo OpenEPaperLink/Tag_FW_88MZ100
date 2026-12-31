@@ -266,6 +266,7 @@ bool uiShowPaired(void) {
     }
     sprintf(t, "Battery %d.%02d V, %d C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
     put(20, y + 3 * d, 0, W - 30, f, t);
+    if (S.name[0]) put(20, y + 4 * d, 1, W - 30, f, S.name);  // the tag's own name (spec/06)
     footer();
     addOverlay();
     return show(0);
@@ -360,6 +361,10 @@ bool uiShowDiag(void) {
         put(10, y + 2 * d, 1, W - 20, f, S.paired ? "No access point in range" : "Not paired");
     sprintf(t, "Image %lu, %lu bytes", imageRec.id, imageRec.size);
     put(10, y + 5 * d, 0, W - 20, f, t);
+    if (S.name[0]) {
+        sprintf(t, "Name: %s", S.name);
+        put(10, y + 6 * d, 0, W - 20, f, t);
+    }
     footer();
     addOverlay();
     return show(BW_QUICK);

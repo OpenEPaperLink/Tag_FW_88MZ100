@@ -609,6 +609,18 @@ static void command(const struct Frame *f) {
         case 13:  // STORAGE: carried out after this check-in (storageMode())
             S.storage = true;
             break;
+        case 18:  // NAME(name): 0-20 printable ASCII, empty clears it; anything else is ignored
+            if (n - 11 <= 20) {
+                uint8_t len = n - 11, i = 0;
+                while (i < len && a[i] >= 0x20 && a[i] < 0x7F) i++;
+                if (i == len && (len ? kvPut(KV_NAME, a, len) : kvPut(KV_NAME, 0, 0))) {
+                    memcpy(S.name, a, len);
+                    S.name[len] = 0;
+                    printf("name: '%s'\n", S.name);
+                    if (S.paired && !imageRec.id && !S.diagShown && !S.due) S.due = DUE_PAIRED;  // "Paired!" again
+                }
+            }
+            break;
     }
     S.ackSeq = seq;
     S.soon = cmd == 11 ? 1 : 5;
@@ -679,6 +691,8 @@ static void storageMode(void) {
     kvPut(KV_KEY, 0, 0);    // the message counters' epoch store stays: a new key starts a new epoch anyway
     kvPut(KV_CODE, 0, 0);   // a new pairing code at the next power-on
     kvPut(KV_IMAGE, 0, 0);
+    kvPut(KV_NAME, 0, 0);   // storage mode clears the tag's name too (spec/06)
+    S.name[0] = 0;
     memset(&imageRec, 0, sizeof(imageRec));
     S.paired = false;
     S.noSignal = S.lowBatt = false;
@@ -802,6 +816,10 @@ static void loadIdentity(void) {
         tagProfile.OEPLType = SCREEN_TYPE;
     }
     if (!kvGet(KV_SETTINGS, &setRec, sizeof(setRec))) memset(&setRec, 0, sizeof(setRec));
+    {
+        int len = kvGet(KV_NAME, S.name, 20);  // the tag's own name (spec/06)
+        S.name[len > 0 && len <= 20 ? len : 0] = 0;
+    }
     if (!blankMac(setRec.mac)) {
         memcpy(mSelfMac, setRec.mac, 8);
     } else if (blankMac(mSelfMac)) {
