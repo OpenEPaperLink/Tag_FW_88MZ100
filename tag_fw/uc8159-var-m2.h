@@ -30,7 +30,7 @@ class uc8159 : public epdInterface {
     void epdReset();
     void loadLUTSfromEEPROM(bool doRed);
     bool loadMode(uint8_t mode);
-    uint8_t *loadLUT(uint8_t index);
+    uint8_t *loadLUT(uint8_t index, uint16_t most = 0xFFFF);
     void loadTempVCOMDC();
     void loadRedVoltages();
     void loadFrameRatePLL();

@@ -253,7 +253,7 @@ void uc8159::loadRedVoltages() {
     if (redOk) epdWrite(EPD_POWER_SETTING, 4, 0x37, 0x00, vshc, vslc);
 }
 
-uint8_t *uc8159::loadLUT(uint8_t index) {
+uint8_t *uc8159::loadLUT(uint8_t index, uint16_t most) {
     uint16_t adr = 0;
     uint16_t len = 0;
     uint8_t *lutBuffer;
@@ -282,6 +282,7 @@ uint8_t *uc8159::loadLUT(uint8_t index) {
             break;
     }
 
+    if (len > most) len = most;
     lutBuffer = (uint8_t *)malloc(len);
     if (lutBuffer) eepromReadBlock(0, adr, lutBuffer, len);
     return lutBuffer;
@@ -435,11 +436,12 @@ bool uc8159::loadMode(uint8_t mode) {
     bool ok = true;
     for (int t = -1; t < 9 && ok; t++) {  // the common electrode first, then the colours, then XON
         uint8_t reg = t < 0 ? EPD_LUT_VCOM : EPD_LUT_B + t, size = t < 0 ? 11 : t < 8 ? 13 : 10;
-        uint8_t *lut = loadLUT(reg);
-        if (!lut) return false;
-        WDT_RestartCounter();
         memset(out, 0, sizeof(out));
-        for (int i = 0; i < recipes[mode].n; i++) {
+        // only the phases a mode can use; the black and white panel's gray and red tables drive nothing
+        uint8_t *lut = bpp == 1 && t >= 2 && t < 8 ? 0 : loadLUT(reg, LUT_USED * size);
+        if (!lut && (bpp != 1 || t < 2 || t > 7)) return false;
+        WDT_RestartCounter();
+        for (int i = 0; lut && i < recipes[mode].n; i++) {
             const struct lutStep *st = &recipes[mode].steps[i];
             uint8_t *d = out + i * size;
             memcpy(d, lut + st->phase * size, size);
@@ -449,7 +451,7 @@ bool uc8159::loadMode(uint8_t mode) {
             for (int k = 0; k < 8; k++)
                 if (st->skip >> k & 1) d[size - 8 + k] = 0;
         }
-        free(lut);
+        if (lut) free(lut);
         if (t < 0) memcpy(common, out, sizeof(common));
         if (t == 0 || t == 1) {
             int net = lutNet(out, common);
@@ -611,9 +613,17 @@ void uc8159::epdWriteDisplayData() {
         }
 #endif
 #endif
-        for (uint16_t curX = 0; curX < byteWidth; curX++) {
-            interleaveColorToBuffer(screenrowInterleaved + (curX * 4), screenrow_bw[curX], screenrow_r[curX]);
-        }
+        if (this->bpp == 1) {  // two pixels per byte, black 0 and white 3
+            static const uint8_t pair[4] = {0x33, 0x30, 0x03, 0x00};
+            uint8_t *o = screenrowInterleaved;
+            for (uint16_t curX = 0; curX < byteWidth; curX++) {
+                uint8_t b = screenrow_bw[curX];
+                *o++ = pair[b >> 6], *o++ = pair[b >> 4 & 3], *o++ = pair[b >> 2 & 3], *o++ = pair[b & 3];
+            }
+        } else
+            for (uint16_t curX = 0; curX < byteWidth; curX++) {
+                interleaveColorToBuffer(screenrowInterleaved + (curX * 4), screenrow_bw[curX], screenrow_r[curX]);
+            }
         epdBlockWrite(screenrowInterleaved, byteWidth * 4);
     }
     GPIO_WritePinOutput(EPD_CS, GPIO_IO_HIGH);
