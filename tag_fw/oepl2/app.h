@@ -70,6 +70,11 @@ struct State {
 extern struct State S;
 extern struct KeyRec keyRec;
 extern struct SetRec setRec;
+// Battery (main2.cpp; identify TLV 19)
+#define BATT_TYPES 2               // 0 primary cells, 1 NiMH (BATTERY, spec/06)
+extern const uint16_t kBattLowMv[BATT_TYPES];  // at rest: the low-battery icon, per type
+#define LOAD_UPDATE_MV 2200        // under load: no firmware updates
+#define LOAD_EMPTY_MV 2000         // under load: switch off
 
 enum { DUE_IMAGE = 1, DUE_PAIRED, DUE_DIAG };
 struct ImageRec {              // the image on the screen (KV_IMAGE)

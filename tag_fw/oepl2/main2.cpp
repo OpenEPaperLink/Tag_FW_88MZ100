@@ -47,11 +47,14 @@ struct SetRec setRec;
 #endif
 static const uint8_t kChannels[4] = {CHANNELS};
 
-#define BATT_LOW_MV 2550       // at rest: the icon
+// The battery types (BATTERY, spec/06), in identify TLV 19. Only the icon's threshold differs: two NiMH cells give
+// about 2.4 V for most of their charge. The limits under load stay (they are about the chip, and 1.0 V a cell is where
+// NiMH cells should stop anyway)
+const uint16_t kBattLowMv[BATT_TYPES] = {2550, 2350};  // at rest: the icon
+#define BATT_LOW_MV kBattLowMv[setRec.batt < BATT_TYPES ? setRec.batt : 0]
 #define BATT_LOW_HYST 100      // it goes away this much higher: every change is a full refresh
 // Under load (radio on). The chip worked down to 1.75 V and hung for good on a wake-up below that; the display still drew well at 1.83 V
-#define LOAD_UPDATE_MV 2200    // no firmware updates: a cut-off one needs the serial port
-#define LOAD_EMPTY_MV 2000     // switch off
+// LOAD_UPDATE_MV (no firmware updates: a cut-off one needs the serial port), LOAD_EMPTY_MV (switch off): app.h
 #define LOAD_REVIVE_MV 2200    // and on again
 #ifndef EMPTY_SLEEP_MS
 #define EMPTY_SLEEP_MS 86400000UL  // rarely: waking up is what hangs the chip
@@ -610,6 +613,13 @@ static void command(const struct Frame *f) {
         case 13:  // STORAGE: carried out after this check-in (storageMode())
             S.storage = true;
             break;
+        case 20:  // BATTERY(type): kept in the settings; the battery check right after this uses it (icon, report)
+            if (n - 11 >= 1 && a[0] < BATT_TYPES) {
+                setRec.batt = a[0];
+                if (kvPut(KV_SETTINGS, &setRec, sizeof(setRec))) printf("battery: type %d\n", a[0]);
+                S.sinceBatt = BATT_PERIOD;  // (as MEASURE)
+            }
+            break;
         case 18:  // NAME(name): 0-20 printable ASCII, empty clears it; anything else is ignored
             if (n - 11 <= 20) {
                 uint8_t len = n - 11, i = 0;
@@ -694,6 +704,10 @@ static void storageMode(void) {
     kvPut(KV_IMAGE, 0, 0);
     kvPut(KV_NAME, 0, 0);   // storage mode clears the tag's name too (spec/06)
     S.name[0] = 0;
+    if (setRec.batt) {      // and the battery type (spec/06)
+        setRec.batt = 0;
+        kvPut(KV_SETTINGS, &setRec, sizeof(setRec));
+    }
     memset(&imageRec, 0, sizeof(imageRec));
     S.paired = false;
     S.noSignal = S.lowBatt = false;
@@ -817,6 +831,7 @@ static void loadIdentity(void) {
         tagProfile.OEPLType = SCREEN_TYPE;
     }
     if (!kvGet(KV_SETTINGS, &setRec, sizeof(setRec))) memset(&setRec, 0, sizeof(setRec));
+    if (setRec.batt >= BATT_TYPES) setRec.batt = 0;
     {
         int len = kvGet(KV_NAME, S.name, 20);  // the tag's own name (spec/06)
         S.name[len > 0 && len <= 20 ? len : 0] = 0;

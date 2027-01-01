@@ -11,8 +11,8 @@ extern "C" {
 extern struct tagHardwareProfile tagProfile;
 
 #define PART 80
-static uint8_t mBlob[255];  // what does not fit is left out: check the size in the log after adding something
-static uint8_t mLen;
+static uint8_t mBlob[4 * PART];  // 4 parts (spec/07: up to 8). What does not fit is left out: check the size in the log after adding something
+static uint16_t mLen;  // (a full identify with 5 refresh modes, a name and NFC was over 255 bytes with TLV 19)
 
 static void tlv(uint8_t type, uint8_t len, const void *v) {
     if (mLen + 2 + len > (int)sizeof(mBlob)) return;
@@ -77,6 +77,24 @@ static void build(void) {
         nfcReadId(b + 2);
         tlv(0x0D, 18, b);
     }
+    {  // Battery types (spec/07 TLV 19): in use, entry length, then per type: type, capacity (0: this firmware doesn't
+       // know the cells), the icon's threshold at rest, no updates and off under load
+        uint8_t bt[2 + 9 * BATT_TYPES] = {setRec.batt, 9};
+        for (uint8_t t = 0; t < BATT_TYPES; t++) {
+            uint8_t *e = bt + 2 + 9 * t;
+            e[0] = t;
+            wr16(e + 1, 0);
+            wr16(e + 3, kBattLowMv[t]);
+            wr16(e + 5, LOAD_UPDATE_MV);
+            wr16(e + 7, LOAD_EMPTY_MV);
+        }
+        tlv(0x19, sizeof(bt), bt);
+    }
+#if SCREEN_TYPE == 0x05  // the 7.5" black/white/red, where it was measured (docs/oepl2.md "Power", 3.0 V): asleep 3.0 uA,
+                         // a check-in 0.79 mC. No TLV 1A yet: no charge per KB measured
+    static const uint8_t power[3] = {30, 7900 & 0xFF, 7900 >> 8};  // sleep in 0.1 uA, a check-in in 0.1 uC
+    tlv(0x12, 3, power);
+#endif
 }
 
 // Round 1 sends every part; each later round sends the parts the AP's ASSOC_ACK did not list, plus the last part when no ASSOC_ACK came

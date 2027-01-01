@@ -26,7 +26,8 @@ struct KeyRec {
 struct SetRec {
     uint8_t mac[8];    // air order; all 00 or FF: not set
     uint8_t flags;
-    uint8_t rsv[7];
+    uint8_t batt;      // the battery type (BATTERY, spec/06): 0 primary cells, 1 NiMH. Was reserved (0) before 0121
+    uint8_t rsv[6];
 };
 uint16_t storeNextEpoch(void);  // counts up in flash, so message counters never repeat. 0: no safe one, send nothing
 bool storeEpochGone(void);      // used up, or lost while there is a key: only new keys help
