@@ -3,8 +3,16 @@
 The OEPL2 firmware's versions (`FW_VERSION2` in `tag_fw/oepl2/app.h`). Each release's notes are its section here.
 For OEPL1, see the tag [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_88MZ100/tree/oepl1-final).
 
-## 0120
+## 0122
 
+- **Battery type** (OEPL2_Protocol spec/06, command BATTERY 20): a tag can be told it runs on NiMH cells. It keeps that in its
+  settings (through an unpair and a new pairing too) and reports it in identify TLV 19, with its limits per type. For NiMH the
+  low-battery icon comes on below 2350 mV at rest instead of 2550 mV; no updates (2200 mV) and switching off (2000 mV) with the
+  radio on stay. Storage mode sets it back to primary cells. A coordinator 2.9.0 or later offers it (expert settings)
+- **The 7.5" black/white/red tag says what it uses** (identify TLV 12: 3.0 uA asleep, 0.79 mC a check-in, as measured in
+  `docs/oepl2.md`), for the coordinator's battery-life estimate. No figures for pictures yet (TLV 1A): not measured per KB
+- The identify packet has room for 320 bytes (255 before: a 7.5" BWR with five refresh modes, a name and NFC had no room left)
+- 0120 and 0121 were not released: 0122 has their changes, below
 - **New board: the Solum M2 7.5" black/white tag** (`M2_88MZ_75_BW`, its own file in this release). Four refresh modes made from the
   panel's own waveform, measured on the tag (`docs/refresh75bw.md`): the panel's own 4.5 s, mode 2 3.2 s (the shake once: by every
   measure the same picture, removes ghosting), mode 3 2.4 s (the same at 67 Hz: no shadows after ten in a row; the coordinator's
